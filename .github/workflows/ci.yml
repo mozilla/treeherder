@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [master, prototype]
+    tags: ['**']
 
 permissions:
   contents: read
@@ -198,3 +199,81 @@ jobs:
           tags: app:build
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    name: deploy
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/prototype' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create version.json
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          # https://github.com/mozilla-services/Dockerflow/blob/master/docs/version_object.md
+          printf '{"commit":"%s","version":"%s","source":"https://github.com/%s","build":"%s"}\n' \
+            "$GITHUB_SHA" \
+            "$VERSION" \
+            "$GITHUB_REPOSITORY" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > version.json
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          load: true
+          tags: app:build
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Deploy to Docker Hub
+      - name: Login to Docker Hub
+        run: echo "${{ secrets.DOCKER_PASS }}" | docker login -u "${{ secrets.DOCKER_USER }}" --password-stdin
+      - name: Tag and push to Docker Hub
+        run: |
+          tag_and_push() {
+            local tag=$1
+            docker tag app:build "${{ secrets.DOCKERHUB_REPO }}:${tag}"
+            docker push "${{ secrets.DOCKERHUB_REPO }}:${tag}"
+          }
+
+          if [ "${{ github.ref }}" == "refs/heads/master" ]; then
+            tag_and_push "latest"
+            tag_and_push "master-${GITHUB_SHA}"
+          elif [ "${{ github.ref }}" == "refs/heads/prototype" ]; then
+            tag_and_push "prototype-${GITHUB_SHA}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            tag_and_push "${{ github.ref_name }}"
+          fi
+
+      # Deploy to GCP Artifact Registry
+      - id: gcp-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/${{ secrets.GCP_WIP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/${{ secrets.GCP_WIP_ID }}/providers/${{ secrets.GCP_WIP_PROVIDER_ID }}
+          service_account: ${{ secrets.GCP_GAR_PUSHER_SERVICE_ACCOUNT_EMAIL }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Configure Docker for GAR
+        run: gcloud auth configure-docker ${{ secrets.GCP_GAR_REGISTRY }}
+      - name: Tag and push to GCP GAR
+        run: |
+          GCP_GAR_REPO="${{ secrets.GCP_GAR_REGISTRY }}/${{ secrets.GCP_PROJECT_ID_OF_GCP_GAR }}/treeherder-prod/treeherder"
+
+          tag_and_push_gar() {
+            local tag=$1
+            docker tag app:build "${GCP_GAR_REPO}:${tag}"
+            docker push "${GCP_GAR_REPO}:${tag}"
+          }
+
+          if [ "${{ github.ref }}" == "refs/heads/master" ]; then
+            tag_and_push_gar "latest"
+            tag_and_push_gar "master-${GITHUB_SHA}"
+          elif [ "${{ github.ref }}" == "refs/heads/prototype" ]; then
+            tag_and_push_gar "prototype-${GITHUB_SHA}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            tag_and_push_gar "${{ github.ref_name }}"
+          fi
