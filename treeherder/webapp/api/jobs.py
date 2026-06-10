@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND
 
+from treeherder.config.db_routing import ReadReplicaMixin
 from treeherder.log_parser.artifactbuilders import ArtifactBuilderBase
 from treeherder.model.error_summary import get_error_summary, get_line_bug_suggestions
 from treeherder.model.models import (
@@ -85,7 +86,7 @@ class JobFilter(django_filters.FilterSet):
         }
 
 
-class JobsViewSet(viewsets.ReadOnlyModelViewSet):
+class JobsViewSet(ReadReplicaMixin, viewsets.ReadOnlyModelViewSet):
     """
     This viewset is the jobs endpoint.
     """
@@ -161,7 +162,7 @@ class JobsViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(resp.data)
 
 
-class JobsProjectViewSet(viewsets.ViewSet):
+class JobsProjectViewSet(ReadReplicaMixin, viewsets.ViewSet):
     """
     This viewset is the project bound version of the jobs endpoint.
     """
