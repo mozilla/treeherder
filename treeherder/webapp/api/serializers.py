@@ -123,6 +123,8 @@ class JobSerializer(serializers.ModelSerializer):
             job["tier"],
             job["taskcluster_metadata__task_id"],
             job["taskcluster_metadata__retry_id"],
+            job["taskcluster_metadata__manifest_hash"],
+            job["taskcluster_metadata__manifest_count"],
             models.Job.get_duration(
                 job["submit_time"], job["start_time"], job["end_time"]
             ),  # duration
