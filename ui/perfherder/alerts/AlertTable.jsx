@@ -18,6 +18,9 @@ import {
   getInitializedAlerts,
   containsText,
   updateAlertSummary,
+  groupAlertsByJob,
+  fetchOriginatingJobs,
+  fetchPushDistance,
 } from '../perf-helpers/helpers';
 import TruncatedText from '../../shared/TruncatedText';
 import ErrorBoundary from '../../shared/ErrorBoundary';
@@ -26,6 +29,7 @@ import SortButtonDisabled from '../shared/SortButtonDisabled';
 import { tableSort, getNextSort, sort, sortTables } from '../perf-helpers/sort';
 
 import AlertTableRow from './AlertTableRow';
+import AlertJobNameRow from './AlertJobNameRow';
 import AlertHeader from './AlertHeader';
 import StatusDropdown from './StatusDropdown';
 import DownstreamSummary from './DownstreamSummary';
@@ -45,6 +49,7 @@ export default class AlertTable extends React.Component {
       alertSummary: null,
       // bug id is only valid for the revision it was confirmed on
       confirmedCulprit: null,
+      jobsLoading: true,
       downstreamIds: [],
       filteredAlerts: [],
       filteredAndSortedAlerts: [],
@@ -96,6 +101,10 @@ export default class AlertTable extends React.Component {
     this.processAlerts();
   }
 
+  componentWillUnmount() {
+    this.unmounted = true;
+  }
+
   componentDidUpdate(prevProps) {
     const { filters, alertSummary } = this.props;
 
@@ -125,9 +134,10 @@ export default class AlertTable extends React.Component {
     const isStarRefresh =
       !isNewSummary && xor(starredIds, previousStarredIds).length > 0;
 
-    this.setState({ alertSummary }, () => {
+    this.setState({ alertSummary, jobsLoading: true }, () => {
       this.getDownstreamList();
       this.updateFilteredAlerts(isStarRefresh);
+      this.loadOriginatingJobs();
     });
   };
 
@@ -175,6 +185,58 @@ export default class AlertTable extends React.Component {
     } finally {
       this.isConfirmingCulprit = false;
     }
+  };
+
+  loadOriginatingJobs = async () => {
+    const { alertSummary } = this.state;
+    const jobsByAlertId = await fetchOriginatingJobs(alertSummary);
+
+    // ignore the result if the summary changed while fetching
+    if (this.unmounted || this.state.alertSummary !== alertSummary) {
+      return;
+    }
+    alertSummary.alerts.forEach((alert) => {
+      alert.originating_job = jobsByAlertId[alert.id];
+    });
+
+    // regroup in place, keeping the user's sort and selection
+    this.setState((prevState) => ({
+      jobsLoading: false,
+      filteredAndSortedAlerts: groupAlertsByJob(
+        prevState.filteredAndSortedAlerts,
+      ),
+    }));
+
+    // then resolve the distance (in pushes) to the previous run of each
+    // distinct job, which needs further requests
+    const previousRuns = Object.values(jobsByAlertId)
+      .map((job) => job.previousRun)
+      .filter(Boolean);
+    const distances = new Map();
+    await Promise.all(
+      [...new Set(previousRuns.map((run) => run.revision))].map(
+        async (revision) => {
+          distances.set(
+            revision,
+            await fetchPushDistance(
+              alertSummary.repository,
+              revision,
+              alertSummary.revision,
+            ),
+          );
+        },
+      ),
+    );
+    if (this.unmounted || this.state.alertSummary !== alertSummary) {
+      return;
+    }
+    previousRuns.forEach((run) => {
+      run.pushes = distances.get(run.revision);
+    });
+    // new array so the rows re-render with the distances
+    this.setState((prevState) => ({
+      filteredAndSortedAlerts: [...prevState.filteredAndSortedAlerts],
+    }));
   };
 
   getDownstreamList = () => {
@@ -281,9 +343,11 @@ export default class AlertTable extends React.Component {
     const filteredAlerts = alertSummary.alerts.filter((alert) =>
       this.filterAlert(alert),
     );
-    const filteredAndSortedAlerts = keepOrder
-      ? this.getAlertsInPreviousOrder(filteredAlerts, previousAlerts)
-      : this.getAlertsSortedByDefault(filteredAlerts);
+    const filteredAndSortedAlerts = groupAlertsByJob(
+      keepOrder
+        ? this.getAlertsInPreviousOrder(filteredAlerts, previousAlerts)
+        : this.getAlertsSortedByDefault(filteredAlerts),
+    );
     this.setState({
       tableConfig,
       filteredAlerts,
@@ -377,6 +441,7 @@ export default class AlertTable extends React.Component {
         sortTables.alert,
       );
     }
+    filteredAndSortedAlerts = groupAlertsByJob(filteredAndSortedAlerts);
 
     this.setState({ filteredAndSortedAlerts, tableConfig });
   };
@@ -404,6 +469,7 @@ export default class AlertTable extends React.Component {
       selectedAlerts,
       tableConfig,
       filteredAndSortedAlerts,
+      jobsLoading,
     } = this.state;
 
     const downstreamIdsLength = downstreamIds.length;
@@ -523,27 +589,40 @@ export default class AlertTable extends React.Component {
                   </tr>
                   {filteredAndSortedAlerts.length <=
                     maximumVisibleAlertSummaryRows &&
-                    filteredAndSortedAlerts.map((alert) => (
-                      <AlertTableRow
-                        key={alert.id}
-                        alertSummary={alertSummary}
-                        alert={alert}
-                        frameworks={frameworks}
-                        user={user}
-                        updateSelectedAlerts={(alerts) => this.setState(alerts)}
-                        selectedAlerts={selectedAlerts}
-                        updateViewState={updateViewState}
-                        modifyAlert={modifyAlert}
-                        fetchAlertSummaries={fetchAlertSummaries}
-                        lastClickedGraphAlertId={lastClickedGraphAlertId}
-                        setLastClickedGraphAlertId={setLastClickedGraphAlertId}
-                      />
+                    filteredAndSortedAlerts.map((alert, index) => (
+                      <React.Fragment key={alert.id}>
+                        <AlertJobNameRow
+                          alert={alert}
+                          previousAlert={filteredAndSortedAlerts[index - 1]}
+                          alerts={filteredAndSortedAlerts}
+                          jobsLoading={jobsLoading}
+                          alertSummary={alertSummary}
+                        />
+                        <AlertTableRow
+                          alertSummary={alertSummary}
+                          alert={alert}
+                          frameworks={frameworks}
+                          user={user}
+                          updateSelectedAlerts={(alerts) =>
+                            this.setState(alerts)
+                          }
+                          selectedAlerts={selectedAlerts}
+                          updateViewState={updateViewState}
+                          modifyAlert={modifyAlert}
+                          fetchAlertSummaries={fetchAlertSummaries}
+                          lastClickedGraphAlertId={lastClickedGraphAlertId}
+                          setLastClickedGraphAlertId={
+                            setLastClickedGraphAlertId
+                          }
+                        />
+                      </React.Fragment>
                     ))}
                   {filteredAndSortedAlerts.length >
                     maximumVisibleAlertSummaryRows && (
                     <CollapsableRows
                       filteredAndSortedAlerts={filteredAndSortedAlerts}
                       alertSummary={alertSummary}
+                      jobsLoading={jobsLoading}
                       frameworks={frameworks}
                       user={user}
                       updateSelectedAlerts={(alerts) => this.setState(alerts)}
