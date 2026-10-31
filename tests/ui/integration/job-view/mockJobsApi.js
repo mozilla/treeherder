@@ -199,4 +199,8 @@ module.exports = {
   FAILURE_CLASSIFICATIONS,
   BUG_SUGGESTIONS,
   pushList,
+  jobList,
+  taskDefinition,
+  json,
+  loadFixture,
 };
