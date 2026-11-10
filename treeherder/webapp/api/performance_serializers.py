@@ -120,7 +120,8 @@ class BackfillRecordSerializer(serializers.Serializer):
         # schema or the browsable API's form — they only appear in the JSON output.
         data = super().to_representation(instance)
 
-        detected = instance.get_latest_detected_push()
+        logs = instance.get_backfill_logs()
+        detected = instance.get_latest_detected_push(logs)
         data["detected_push_id"] = detected["detected_push_id"] if detected else None
         data["detected_push_revision"] = detected["detected_push_revision"] if detected else None
         failed_jobs_map = self.context.get("failed_backfill_jobs_map")
@@ -129,6 +130,11 @@ class BackfillRecordSerializer(serializers.Serializer):
         else:
             data["failed_jobs_count"] = instance.get_failed_backfill_jobs_count()
         data["needs_bisection"] = bool(instance.needs_bisection)
+        data["validated"] = (
+            bool(logs)
+            and not instance.is_backfill_in_progress()
+            and logs[-1].get("status") == "stabilized"
+        )
 
         return data
 
