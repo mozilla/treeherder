@@ -1308,13 +1308,13 @@ class BackfillRecord(models.Model):
                 return entry
         return None
 
-    def get_latest_detected_push(self) -> dict | None:
+    def get_latest_detected_push(self, logs: list[dict] | None = None) -> dict | None:
         """
         Parse backfill_logs and return the most recent iteration's detected culprit push
         as {"detected_push_id": int|None, "detected_push_revision": str|None}, or None
-        if nothing was ever detected.
+        if nothing was ever detected. Pass already-parsed logs to avoid re-parsing.
         """
-        for entry in reversed(self.get_backfill_logs()):
+        for entry in reversed(logs if logs is not None else self.get_backfill_logs()):
             if entry.get("detected_push_id") is not None:
                 return {
                     "detected_push_id": entry["detected_push_id"],
