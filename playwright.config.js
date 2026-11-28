@@ -5,6 +5,11 @@ module.exports = defineConfig({
   testDir: './tests/ui/integration',
   testMatch: '**/*.spec.js',
   timeout: 60_000,
+  // Cap the whole run below CircleCI's 10-minute no-output timeout. If the
+  // run hangs, Playwright stops itself and reports which tests were
+  // interrupted, instead of CI killing the process with nothing in the log.
+  // A normal CI run takes under 2 minutes.
+  globalTimeout: process.env.CI ? 8 * 60_000 : undefined,
   expect: { timeout: 10_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
