@@ -21,6 +21,7 @@ django.setup()
 logging.getLogger("treeherder.example").info("th-record")
 logging.getLogger("django.request").warning("Not Found: /missing/")
 logging.getLogger("request.summary").info("summary-record")
+logging.getLogger("request.summary").error("summary-error")
 """
 
 
@@ -75,9 +76,13 @@ def test_django_request_warnings_are_logged_once(request, output):
     assert len(lines_containing(lines, "Not Found: /missing/")) == 1
 
 
-def test_debug_omits_request_summary(debug_output):
-    assert lines_containing(debug_output, "request.summary") == []
+@pytest.mark.parametrize("output", ["debug_output", "deployed_output"])
+def test_request_summary_omits_per_request_records(request, output):
+    lines = request.getfixturevalue(output)
+    assert lines_containing(lines, "summary-record") == []
 
 
-def test_deployed_keeps_request_summary(deployed_output):
-    assert len(lines_containing(deployed_output, "request.summary")) == 1
+@pytest.mark.parametrize("output", ["debug_output", "deployed_output"])
+def test_request_summary_keeps_errors(request, output):
+    lines = request.getfixturevalue(output)
+    assert len(lines_containing(lines, "summary-error")) == 1

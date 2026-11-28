@@ -216,6 +216,48 @@ def test_ingest_pulse_job_with_perfherder_data(
     assert any(n.startswith("perfherder-data") for n in names)
 
 
+def test_job_perfherder_artifacts_are_ingested_in_one_task(
+    pulse_jobs, push_stored, failure_classifications, mock_log_parser, monkeypatch
+):
+    # A task can upload the same perfherder file more than once; separate tasks
+    # would ingest the copies concurrently and race on PerformanceDatum.
+    from treeherder.perf import tasks as perf_tasks
+
+    scheduled = []
+    monkeypatch.setattr(
+        perf_tasks.ingest_perfherder_data,
+        "apply_async",
+        lambda queue, args: scheduled.append((queue, args)),
+    )
+
+    jl = JobLoader()
+    pulse_job = copy.deepcopy(pulse_jobs[0])
+    pulse_job["origin"]["revision"] = push_stored[0]["revision"]
+    pulse_job["jobInfo"]["links"] = [
+        {
+            "label": "artifact uploaded",
+            "linkText": "perfherder-data-mozharness-actions.json",
+            "url": "https://example.mozilla.com/build/perfherder-data-mozharness-actions.json",
+        },
+        {
+            "label": "artifact uploaded",
+            "linkText": "perfherder-data-mozharness-actions.json (1)",
+            "url": "https://example.mozilla.com/test/perfherder-data-mozharness-actions.json",
+        },
+    ]
+
+    jl.process_job(pulse_job, "https://firefox-ci-tc.services.mozilla.com")
+
+    perf_log_ids = sorted(
+        JobLog.objects.filter(name__startswith="perfherder-data").values_list("id", flat=True)
+    )
+    assert len(perf_log_ids) == 2
+    ((queue, (job_id, job_log_ids)),) = scheduled
+    assert queue == "perf_ingest"
+    assert job_id == Job.objects.get().id
+    assert sorted(job_log_ids) == perf_log_ids
+
+
 def test_ingest_pulse_job_with_long_job_type_name(
     pulse_jobs, test_repository, push_stored, failure_classifications, mock_log_parser
 ):
