@@ -215,7 +215,7 @@ export const usePushesStore = create(
 
         if (remaining <= 0) {
           notify(
-            `Max of ${thMaxPushes} pushes reached. Narrow the push range to see older pushes.`,
+            `Max of ${thMaxPushes} pushes reached. Narrow the push range in the filter panel to see older pushes.`,
             'warning',
           );
           set({ loadingPushes: false });
