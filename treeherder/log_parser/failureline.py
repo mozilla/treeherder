@@ -92,11 +92,7 @@ def write_failure_lines(job_log, log_iter):
         with transaction.atomic():
             failure_lines = create(job_log, log_list)
     except DataError as e:
-        # Nothing from this log was stored. Mark it FAILED rather than leaving
-        # it PENDING, so the loss is visible and the log can be reparsed.
-        newrelic.agent.notice_error()
-        logger.error("Got DataError inserting failure_line: %s for job_log: %s", e.args, job_log)
-        job_log.update_status(JobLog.FAILED)
+        mark_data_error(job_log, e)
     except OperationalError as e:
         logger.warning("Got OperationalError inserting failure_line")
         # Retry iff this error is the "incorrect String Value" error
@@ -120,11 +116,24 @@ def write_failure_lines(job_log, log_iter):
 
     # If we hit an error that might be solved by transofrming the data then retry
     if transformer is not None:
-        with transaction.atomic():
-            log_list = list(transformer(log_list))
-            failure_lines = create(job_log, log_list)
+        try:
+            with transaction.atomic():
+                log_list = list(transformer(log_list))
+                failure_lines = create(job_log, log_list)
+        except DataError as e:
+            mark_data_error(job_log, e)
 
     return failure_lines
+
+
+def mark_data_error(job_log, error):
+    """Nothing from this log was stored. Mark it FAILED rather than leaving it
+    PENDING, so the loss is visible. The bad value is in the log itself, so a
+    reparse would hit the same DataError; this records the loss rather than
+    queueing a retry."""
+    newrelic.agent.notice_error()
+    logger.error("Got DataError inserting failure_line: %s for job_log: %s", error.args, job_log)
+    job_log.update_status(JobLog.FAILED)
 
 
 _failure_line_keys = [

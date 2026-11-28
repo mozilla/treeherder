@@ -158,6 +158,30 @@ def test_store_error_summary_duplicate(activate_responses, test_repository, test
     assert FailureLine.objects.count() == 2
 
 
+def test_store_error_summary_duplicate_then_data_error_marks_log_failed(
+    activate_responses, test_repository, test_job, mock_parser
+):
+    # The duplicate line 1 raises IntegrityError on the first pass; the retry
+    # skips it and then hits the DataError from line 2's too-long level.
+    log_url = "http://my-log.mozilla.org"
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    write_failure_lines(
+        log_obj, [{"action": "log", "level": "debug", "message": "test", "line": 1}]
+    )
+    write_failure_lines(
+        log_obj,
+        [
+            {"action": "log", "level": "debug", "message": "test", "line": 1},
+            {"action": "log", "level": "x" * 20, "message": "test 1", "line": 2},
+        ],
+    )
+
+    assert FailureLine.objects.count() == 1
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.FAILED
+
+
 def test_store_error_summary_group_status(activate_responses, test_repository, test_job):
     log_path = SampleData().get_log_path("mochitest-browser-chrome_errorsummary.log")
     log_url = "http://my-log.mozilla.org"
