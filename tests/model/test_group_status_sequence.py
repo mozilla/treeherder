@@ -9,7 +9,7 @@ migration = importlib.import_module(
     "treeherder.model.migrations.0055_restart_exhausted_group_status_id_seq"
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("restore_group_status_id_seq")]
 
 
 @pytest.fixture

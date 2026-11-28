@@ -4,7 +4,7 @@ import pytest
 import responses
 from django.conf import settings
 from django.db import connection
-from django.db.utils import DataError
+from django.db.utils import DataError, OperationalError
 from requests.exceptions import HTTPError
 
 from treeherder.log_parser import failureline
@@ -625,6 +625,7 @@ def _store_mochitest_errorsummary(test_job):
     return log_obj
 
 
+@pytest.mark.usefixtures("restore_group_status_id_seq")
 def test_group_result_failure_keeps_failure_lines(activate_responses, test_repository, test_job):
     # Bug 2084135: an exhausted group_status id sequence used to roll back the
     # failure lines and the parse status along with the group results.
@@ -651,3 +652,21 @@ def test_failure_line_data_error_marks_log_failed(
     assert FailureLine.objects.count() == 0
     assert GroupStatus.objects.count() == 0
     assert log_obj.status == JobLog.FAILED
+
+
+def test_group_result_operational_error_propagates(
+    activate_responses, test_repository, test_job, monkeypatch
+):
+    # Only DataError is contained to the group results. Transient errors such as
+    # deadlocks must reach the task's retry instead of marking the log PARSED
+    # with its group results silently missing.
+    def raise_operational_error(job_log, line):
+        raise OperationalError("deadlock detected")
+
+    monkeypatch.setattr(failureline, "create_group_result", raise_operational_error)
+
+    with pytest.raises(OperationalError):
+        _store_mochitest_errorsummary(test_job)
+
+    assert FailureLine.objects.count() == 0
+    assert JobLog.objects.get(url="http://my-log.mozilla.org").status == JobLog.PENDING

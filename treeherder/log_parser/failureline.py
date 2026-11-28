@@ -7,7 +7,7 @@ from itertools import islice
 import newrelic.agent
 from django.conf import settings
 from django.db import transaction
-from django.db.utils import DatabaseError, DataError, IntegrityError, OperationalError
+from django.db.utils import DataError, IntegrityError, OperationalError
 from requests.exceptions import HTTPError
 
 from treeherder.etl.text import astral_filter
@@ -194,15 +194,19 @@ def create_group_result(job_log, line):
 
 
 def store_group_results(job_log, group_results):
-    """Store a log's group results in their own savepoint, so that a database
-    error here (for example an exhausted ``group_status`` id sequence, bug
-    2084135) loses only the group results instead of rolling back the log's
-    failure lines and parse status too."""
+    """Store a log's group results in their own savepoint, so that a
+    ``DataError`` here (for example an exhausted ``group_status`` id sequence,
+    bug 2084135) loses only the group results instead of rolling back the log's
+    failure lines and parse status too.
+
+    Other database errors (deadlocks, lock timeouts, duplicate keys) are left to
+    propagate so the parse task retries rather than marking the log PARSED with
+    its group results missing."""
     try:
         with transaction.atomic():
             for group in group_results:
                 create_group_result(job_log, group)
-    except DatabaseError as e:
+    except DataError as e:
         newrelic.agent.notice_error()
         logger.error("Failed to store group results for job_log %s: %s", job_log.id, e)
 
