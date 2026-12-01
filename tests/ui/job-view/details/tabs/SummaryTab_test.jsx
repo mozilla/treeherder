@@ -1056,3 +1056,86 @@ describe('SummaryTab filing from the classic section', () => {
     );
   });
 });
+
+describe('SummaryTab tests the harness never finished', () => {
+  afterEach(cleanup);
+
+  // A suite that never ends: the harness stopped while running one test, and
+  // before the retry it owed another.
+  const cutJsonl = [
+    '{"action":"suite_start","time":0,"name":"xpcshell"}',
+    '{"action":"test_start","time":1,"group":"a/xpcshell.toml","test":"a/test_ran.js"}',
+    '{"action":"test_end","time":2,"group":"a/xpcshell.toml","test":"a/test_ran.js","status":"PASS"}',
+    '{"action":"test_start","time":3,"group":"a/xpcshell.toml","test":"a/test_retry.js"}',
+    '{"action":"test_end","time":4,"group":"a/xpcshell.toml","test":"a/test_retry.js","status":"FAIL","message":"Test failed or timed out, will retry","will_retry":true}',
+    '{"action":"test_start","time":5,"group":"a/xpcshell.toml","test":"a/test_running.js"}',
+  ].join('\n');
+
+  const workerLine = (search, lineNumber) => ({
+    search,
+    path_end: null,
+    line_number: lineNumber,
+    bugs: { open_recent: [], all_others: [] },
+  });
+
+  const notFinishedCount = () =>
+    screen.getByRole('button', { name: '2 not finished' });
+
+  test('counts them apart from the passed and the failed tests', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+
+    expect(screen.getByText('1 passed')).toBeInTheDocument();
+    expect(screen.getByText('0 failed')).toBeInTheDocument();
+    expect(notFinishedCount()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('shows no such count for a run that finished', () => {
+    renderWith({ summary: buildTestSummary(summaryJsonl) });
+
+    expect(screen.queryByText(/not finished/)).toBeNull();
+  });
+
+  test('lists them with what the harness still owed each', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+    fireEvent.click(notFinishedCount());
+
+    const list = screen.getByRole('region', { name: 'Tests not finished (2)' });
+    expect(list).toHaveTextContent('a/test_retry.js — awaiting retry after FAIL');
+    expect(list).toHaveTextContent(
+      'a/test_running.js — running when the harness stopped',
+    );
+    expect(list).not.toHaveTextContent('a/test_ran.js');
+  });
+
+  test('shows only the lines of the worker for a task it aborted', () => {
+    renderSummaryTab(
+      prepareBugSuggestions([
+        workerLine('[taskcluster:error] Aborting task...', 43388),
+        workerLine(
+          '[taskcluster:error] task aborted - max run time exceeded',
+          43432,
+        ),
+      ]),
+      cutJsonl,
+    );
+
+    expect(screen.queryByText(/Test started but never finished/)).toBeNull();
+    expect(screen.queryByText(/will retry/)).toBeNull();
+    expect(screen.getAllByText(/Aborting task/)).toHaveLength(1);
+    expect(screen.getAllByText(/max run time exceeded/)).toHaveLength(1);
+    expect(
+      screen.getAllByTitle('Go to this line in the log viewer'),
+    ).toHaveLength(2);
+  });
+
+  test('says the harness stopped when the summary has no line for it', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+
+    expect(
+      screen.getByText(
+        'No failures found in the summary: the harness stopped before the run finished.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No failures found in the summary.')).toBeNull();
+  });
+});

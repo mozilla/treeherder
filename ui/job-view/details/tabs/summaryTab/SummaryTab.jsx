@@ -42,6 +42,7 @@ const OUTCOME_LISTS = [
     label: 'known intermittent',
     title: 'Known intermittent tests',
   },
+  { outcome: 'notFinished', label: 'not finished', title: 'Tests not finished' },
 ];
 
 // A count of the summary line. With tests behind it, it is the button that
@@ -165,9 +166,9 @@ const SummaryTab = ({
   const classicOpen =
     !classicFoldable || (showClassic ?? classicOnlyCount > 0);
 
-  // The tests behind the "skipped" and "known intermittent" counts, listed
-  // on a click on the count, one list at a time. The choice is the job's: the
-  // next one starts with both folded.
+  // The tests behind the "skipped", "known intermittent" and "not finished"
+  // counts, listed on a click on the count, one list at a time. The choice is
+  // the job's: the next one starts with them all folded.
   const outcomeLists = useMemo(() => listTestsByOutcome(summary), [summary]);
   const [outcomeChoice, setOutcomeChoice] = useState({
     jobId: null,
@@ -297,6 +298,13 @@ const SummaryTab = ({
               {outcomeCount(OUTCOME_LISTS[1])}
             </>
           )}
+          {/* Tests the harness stopped before it could finish them. */}
+          {summary.counts.notFinished > 0 && (
+            <>
+              {', '}
+              {outcomeCount(OUTCOME_LISTS[2])}
+            </>
+          )}
           {otherFailures > 0 && (
             <>
               {', '}
@@ -359,9 +367,13 @@ const SummaryTab = ({
         {!summaryLoading && !summaryError && suggestions.length === 0 && (
           <ListItem
             text={
-              summary
+              // A run something cut short has no failure of its own to show:
+              // saying so keeps it from reading as a clean one.
+              (summary?.interrupted &&
+                'No failures found in the summary: the harness stopped before the run finished.') ||
+              (summary
                 ? 'No failures found in the summary.'
-                : 'No summary artifact for this job.'
+                : 'No summary artifact for this job.')
             }
           />
         )}
