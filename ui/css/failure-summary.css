@@ -46,10 +46,23 @@
   vertical-align: baseline;
 }
 
+/* The row that shows and hides the lines of a test past its first few: a
+ * button set under the text of those lines, past their action button. */
+.btn.summary-fold-toggle {
+  --bs-btn-font-size: 11px;
+  --bs-btn-padding-y: 2px;
+  --bs-btn-padding-x: 0;
+  --bs-btn-border-width: 0;
+  margin-left: 31px;
+}
+
 /* Underlined in every state, where the links of the app are not. */
 .btn.summary-count-toggle,
 .btn.summary-count-toggle:hover,
-.btn.summary-count-toggle:focus-visible {
+.btn.summary-count-toggle:focus-visible,
+.btn.summary-fold-toggle,
+.btn.summary-fold-toggle:hover,
+.btn.summary-fold-toggle:focus-visible {
   text-decoration: underline;
   text-underline-offset: 2px;
 }

@@ -17,6 +17,8 @@ import {
   INCOMPLETE_STATUS,
   HARNESS_STATUS,
   listTestsByOutcome,
+  groupFailureLines,
+  MAX_TEST_LINES,
 } from '../../../ui/helpers/testSummary';
 import { thBugSuggestionLimit } from '../../../ui/helpers/constants';
 
@@ -3864,5 +3866,151 @@ describe('runs the harness never finished', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('groupFailureLines', () => {
+  // A web-platform-test whose subtests each fail with a line of their own.
+  const subtestRecords = (test, count) => [
+    { action: 'test_start', time: 0, test },
+    ...Array.from({ length: count }, (_, index) => ({
+      action: 'test_status',
+      time: index + 1,
+      test,
+      subtest: `subtest ${index + 1}`,
+      status: 'FAIL',
+      expected: 'PASS',
+      message: `reason ${index + 1}`,
+    })),
+    { action: 'test_end', time: count + 1, test, status: 'OK' },
+  ];
+  const linesOf = records => buildFailureSuggestions(buildTestSummary(records));
+  // The lines each group shows and folds.
+  const sizesOf = groups =>
+    groups.map(({ visible, hidden }) => [visible.length, hidden.length]);
+
+  test('keeps five lines of a test', () => {
+    expect(MAX_TEST_LINES).toBe(5);
+  });
+
+  test('makes one group per test, in the order of the lines', () => {
+    const lines = linesOf([
+      ...subtestRecords('/a/first.html', 2),
+      ...subtestRecords('/a/second.html', 3),
+    ]);
+    const groups = groupFailureLines(lines);
+
+    expect(sizesOf(groups)).toEqual([
+      [2, 0],
+      [3, 0],
+    ]);
+    expect(groups[0].visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(0, 2),
+    );
+    expect(groups[1].visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(2),
+    );
+  });
+
+  test('gives each line its place in the list', () => {
+    const groups = groupFailureLines(
+      linesOf([
+        ...subtestRecords('/a/first.html', 2),
+        ...subtestRecords('/a/long.html', 8),
+      ]),
+    );
+
+    expect(groups[0].visible.map(({ index }) => index)).toEqual([0, 1]);
+    expect(groups[1].visible.map(({ index }) => index)).toEqual([
+      2, 3, 4, 5, 6,
+    ]);
+    expect(groups[1].hidden.map(({ index }) => index)).toEqual([7, 8, 9]);
+  });
+
+  test('folds the lines of a test past its first five', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 7));
+    const [group] = groupFailureLines(lines);
+
+    expect(group.visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(0, 5),
+    );
+    expect(group.hidden.map(({ suggestion }) => suggestion.search)).toEqual([
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 6 - reason 6',
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 7 - reason 7',
+    ]);
+  });
+
+  test('shows a test whole when a fold would hide a single line', () => {
+    expect(
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/five.html', 5)))),
+    ).toEqual([[5, 0]]);
+    expect(
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/six.html', 6)))),
+    ).toEqual([[6, 0]]);
+  });
+
+  test('takes the number of lines to keep', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 4));
+
+    expect(sizesOf(groupFailureLines(lines, 1))).toEqual([[1, 3]]);
+    expect(sizesOf(groupFailureLines(lines, 2))).toEqual([[2, 2]]);
+  });
+
+  test('never folds a harness error, whose last line names it', () => {
+    const traceback = [
+      'Traceback (most recent call last):',
+      ...Array.from({ length: 8 }, (_, index) => `  File "run.py", line ${index}`),
+      'PermissionError: [WinError 5] Access is denied',
+    ];
+    const lines = linesOf([
+      { action: 'log', time: 1, level: 'ERROR', message: traceback.join('\n') },
+    ]);
+    const groups = groupFailureLines(lines);
+
+    expect(lines.length).toBeGreaterThan(MAX_TEST_LINES + 1);
+    expect(sizesOf(groups)).toEqual([[lines.length, 0]]);
+  });
+
+  test('keeps the lines of the worker out of the test before them', () => {
+    const workerLine = search => ({
+      search,
+      path_end: null,
+      line_number: 10,
+      bugs: { open_recent: [], all_others: [] },
+    });
+    const lines = withWorkerLines(linesOf(subtestRecords('/a/long.html', 7)), [
+      workerLine('[taskcluster:error] Aborting task...'),
+      workerLine('[taskcluster:error] Task timeout after 3600 seconds.'),
+    ]);
+
+    expect(sizesOf(groupFailureLines(lines))).toEqual([
+      [5, 2],
+      [1, 0],
+      [1, 0],
+    ]);
+  });
+
+  test('folds a test still when its lines were completed with bugs', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 7));
+    const completed = withLineBugSuggestions(
+      matchBugSuggestions(lines, []),
+      new Map([
+        [
+          lines[0].search,
+          {
+            counter: 2,
+            failure_new_in_rev: false,
+            bugs: { open_recent: [], all_others: [] },
+          },
+        ],
+      ]),
+    );
+
+    expect(sizesOf(groupFailureLines(completed))).toEqual([[5, 2]]);
+  });
+
+  test('gives no group for no line', () => {
+    expect(groupFailureLines([])).toEqual([]);
+    expect(groupFailureLines(null)).toEqual([]);
   });
 });
