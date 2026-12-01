@@ -140,12 +140,13 @@ const SummaryTab = ({
   );
 
   // A test keeps its first lines in sight and folds the rest under a row that
-  // shows them (see groupFailureLines). Opening one is the job's choice, the
-  // next job starts with them all folded. Until it is made, a fold is open
-  // only when it holds the line flagged "NEW", which the banner points at.
+  // shows them (see groupFailureLines). The line flagged "NEW", which the
+  // banner points at, is never one of the folded ones. Opening a fold is the
+  // job's choice, the next job starts with them all folded.
+  const newLineIndex = newSummaryFailures.firstIndex;
   const lineGroups = useMemo(
-    () => groupFailureLines(suggestions),
-    [suggestions],
+    () => groupFailureLines(suggestions, { newIndex: newLineIndex }),
+    [suggestions, newLineIndex],
   );
   const [foldChoice, setFoldChoice] = useState({ jobId: null, open: {} });
   const foldChoices =
@@ -398,9 +399,7 @@ const SummaryTab = ({
         )}
         {lineGroups.map(({ visible, hidden }) => {
           const firstIndex = visible[0].index;
-          const foldOpen =
-            foldChoices[firstIndex] ??
-            hidden.some(({ index }) => index === newSummaryFailures.firstIndex);
+          const foldOpen = foldChoices[firstIndex] === true;
           const summaryItem = ({ suggestion, index }) => (
             <SummaryItem
               key={`${selectedJob.id}-${index}`}

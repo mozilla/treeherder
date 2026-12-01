@@ -1660,21 +1660,26 @@ export const withWorkerLines = (failureSuggestions, bugSuggestions) => {
  * Most failure lines of one test the Summary tab shows before it folds the
  * rest.
  */
-export const MAX_TEST_LINES = 5;
+export const MAX_TEST_LINES = 3;
 
 /**
  * The failure lines of the Summary tab by the entry they come from, in order:
  * a test with the lines of its subtests, a harness error with the rest of its
  * message, a line of the worker. A test with many failing subtests buries the
  * other tests, so its lines past the first `limit` are `hidden`, for the tab
- * to fold; never a single line, which the fold would only replace. A harness
- * error is shown whole: the last line of a traceback is the one that names it.
+ * to fold; never a single line, which the fold would only replace. A line
+ * with bug suggestions and the line flagged new are what the reader looks
+ * for: they stay `visible` wherever they are in the test. A harness error is
+ * shown whole: the last line of a traceback is the one that names it.
  *
- * @param {?Array<{ primary?: boolean, testLine?: boolean }>} suggestions
- * @param {number} [limit]
+ * @param {?Array<{ primary?: boolean, testLine?: boolean, bugs?: { open_recent: [], all_others: [] } }>} suggestions
+ * @param {{ limit?: number, newIndex?: number }} [options] `newIndex` is the place in `suggestions` of the line flagged new (see findNewFailureLines).
  * @returns {Array<{ visible: Array<{ suggestion: object, index: number }>, hidden: Array<{ suggestion: object, index: number }> }>} `index` is the place of the line in `suggestions`.
  */
-export const groupFailureLines = (suggestions, limit = MAX_TEST_LINES) => {
+export const groupFailureLines = (
+  suggestions,
+  { limit = MAX_TEST_LINES, newIndex = -1 } = {},
+) => {
   const entries = [];
   (suggestions || []).forEach((suggestion, index) => {
     // The lines of an entry follow its first one, the only one that is not
@@ -1682,14 +1687,18 @@ export const groupFailureLines = (suggestions, limit = MAX_TEST_LINES) => {
     if (suggestion.primary !== false || !entries.length) entries.push([]);
     entries[entries.length - 1].push({ suggestion, index });
   });
+  const foldable = ({ suggestion, index }, place) =>
+    place >= limit &&
+    index !== newIndex &&
+    !suggestion.bugs?.open_recent?.length &&
+    !suggestion.bugs?.all_others?.length;
 
   return entries.map(lines => {
-    const folded =
-      lines[0].suggestion.testLine === true && lines.length > limit + 1;
-    return {
-      visible: folded ? lines.slice(0, limit) : lines,
-      hidden: folded ? lines.slice(limit) : [],
-    };
+    const hidden =
+      lines[0].suggestion.testLine === true ? lines.filter(foldable) : [];
+    if (hidden.length < 2) return { visible: lines, hidden: [] };
+
+    return { visible: lines.filter(line => !hidden.includes(line)), hidden };
   });
 };
 

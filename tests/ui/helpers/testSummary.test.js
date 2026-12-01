@@ -3889,8 +3889,8 @@ describe('groupFailureLines', () => {
   const sizesOf = groups =>
     groups.map(({ visible, hidden }) => [visible.length, hidden.length]);
 
-  test('keeps five lines of a test', () => {
-    expect(MAX_TEST_LINES).toBe(5);
+  test('keeps three lines of a test', () => {
+    expect(MAX_TEST_LINES).toBe(3);
   });
 
   test('makes one group per test, in the order of the lines', () => {
@@ -3921,39 +3921,65 @@ describe('groupFailureLines', () => {
     );
 
     expect(groups[0].visible.map(({ index }) => index)).toEqual([0, 1]);
-    expect(groups[1].visible.map(({ index }) => index)).toEqual([
-      2, 3, 4, 5, 6,
+    expect(groups[1].visible.map(({ index }) => index)).toEqual([2, 3, 4]);
+    expect(groups[1].hidden.map(({ index }) => index)).toEqual([
+      5, 6, 7, 8, 9,
     ]);
-    expect(groups[1].hidden.map(({ index }) => index)).toEqual([7, 8, 9]);
   });
 
-  test('folds the lines of a test past its first five', () => {
-    const lines = linesOf(subtestRecords('/a/long.html', 7));
+  test('folds the lines of a test past its first three', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 5));
     const [group] = groupFailureLines(lines);
 
     expect(group.visible.map(({ suggestion }) => suggestion)).toEqual(
-      lines.slice(0, 5),
+      lines.slice(0, 3),
     );
     expect(group.hidden.map(({ suggestion }) => suggestion.search)).toEqual([
-      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 6 - reason 6',
-      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 7 - reason 7',
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 4 - reason 4',
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 5 - reason 5',
     ]);
   });
 
   test('shows a test whole when a fold would hide a single line', () => {
     expect(
-      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/five.html', 5)))),
-    ).toEqual([[5, 0]]);
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/three.html', 3)))),
+    ).toEqual([[3, 0]]);
     expect(
-      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/six.html', 6)))),
-    ).toEqual([[6, 0]]);
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/four.html', 4)))),
+    ).toEqual([[4, 0]]);
   });
 
   test('takes the number of lines to keep', () => {
     const lines = linesOf(subtestRecords('/a/long.html', 4));
 
-    expect(sizesOf(groupFailureLines(lines, 1))).toEqual([[1, 3]]);
-    expect(sizesOf(groupFailureLines(lines, 2))).toEqual([[2, 2]]);
+    expect(sizesOf(groupFailureLines(lines, { limit: 1 }))).toEqual([[1, 3]]);
+    expect(sizesOf(groupFailureLines(lines, { limit: 2 }))).toEqual([[2, 2]]);
+  });
+
+  test('never folds a line with bug suggestions', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 8));
+    lines[4].bugs.open_recent.push({ id: 1, summary: 'an open bug' });
+    lines[6].bugs.all_others.push({ id: 2, summary: 'a resolved bug' });
+    const [group] = groupFailureLines(lines);
+
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 4, 6]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([3, 5, 7]);
+  });
+
+  test('never folds the line flagged new', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 8));
+    const [group] = groupFailureLines(lines, { newIndex: 6 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 6]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([3, 4, 5, 7]);
+  });
+
+  test('shows a test whole when the lines kept leave a single one to fold', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 5));
+    const [group] = groupFailureLines(lines, { newIndex: 4 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4]);
+    expect(group.hidden).toEqual([]);
   });
 
   test('never folds a harness error, whose last line names it', () => {
@@ -3984,7 +4010,7 @@ describe('groupFailureLines', () => {
     ]);
 
     expect(sizesOf(groupFailureLines(lines))).toEqual([
-      [5, 2],
+      [3, 4],
       [1, 0],
       [1, 0],
     ]);
@@ -4006,7 +4032,7 @@ describe('groupFailureLines', () => {
       ]),
     );
 
-    expect(sizesOf(groupFailureLines(completed))).toEqual([[5, 2]]);
+    expect(sizesOf(groupFailureLines(completed))).toEqual([[3, 4]]);
   });
 
   test('gives no group for no line', () => {
