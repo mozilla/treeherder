@@ -53,18 +53,18 @@ def parse_logs(job_id, job_log_ids, priority):
             newrelic.agent.add_custom_attribute(f"job_log_{job_log.name}_url", job_log.url)
             logger.info("parser_task for %s", job_log.id)
 
-            if job_log.parse_attempts >= 3:
-                job_log.update_status(JobLog.FAILED)
-                logger.error(
-                    f"Log failed to download/parse ({job_log.parse_attempts} attempts), skipping for log ID {job_log.id}"
-                )
-                continue
-
             # Only parse logs which haven't yet been processed or else failed on the last attempt.
             if job_log.status not in (JobLog.PENDING, JobLog.FAILED):
                 logger.info(
                     f"Skipping parsing for job %s since log already processed.  Log Status: {job_log.status}",
                     job_log.id,
+                )
+                continue
+
+            if job_log.parse_attempts >= 3:
+                job_log.update_status(JobLog.FAILED)
+                logger.error(
+                    f"Log failed to download/parse ({job_log.parse_attempts} attempts), skipping for log ID {job_log.id}"
                 )
                 continue
 
