@@ -321,13 +321,66 @@ describe('SummaryTab worker lines', () => {
 describe('SummaryTab loading and error states', () => {
   afterEach(cleanup);
 
-  test('overlays a spinner while the panel is loading the artifact', () => {
-    renderWith({ summaryLoading: true });
+  // Everything the tab shows comes from three loads. Until the last one is
+  // in, a placeholder stands for all of it.
+  test.each([
+    ['the job', { panelLoading: true, bugSuggestions: null }],
+    ['the summary artifact', { summaryLoading: true }],
+    [
+      'the bug suggestions',
+      { bugSuggestionsLoading: true, bugSuggestions: null },
+    ],
+  ])('shows a placeholder while %s is loading', (name, loading) => {
+    renderWith({ summary: buildTestSummary(summaryJsonl), ...loading });
 
-    expect(screen.getByTitle('Loading...')).toBeInTheDocument();
-    // The list keeps its shape rather than being replaced, and does not claim
-    // the job has no failures before the artifact has been read.
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    expect(screen.queryByText('tests:', { exact: false })).toBeNull();
+    expect(screen.queryByText(/assertion failed/)).toBeNull();
+  });
+
+  test('says nothing about the job before everything is loaded', () => {
+    renderWith({ panelLoading: true, bugSuggestions: null });
+
+    expect(screen.queryByText('No summary artifact for this job.')).toBeNull();
     expect(screen.queryByText('No failures found in the summary.')).toBeNull();
+    expect(screen.queryByText(/No logs yet available/)).toBeNull();
+  });
+
+  test('shows the counts, the failure lines and the classic section together', () => {
+    const tab = props => (
+      <MemoryRouter>
+        <SummaryTab
+          selectedJob={selectedJob}
+          jobLogUrls={[]}
+          jobDetails={[]}
+          addBug={() => {}}
+          pinJob={() => {}}
+          currentRepo={currentRepo}
+          summary={buildTestSummary(summaryJsonl)}
+          {...props}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(
+      tab({ bugSuggestions: null, bugSuggestionsLoading: true }),
+    );
+    expect(screen.queryByText(/assertion failed/)).toBeNull();
+
+    rerender(
+      tab({
+        bugSuggestions: prepareBugSuggestions([
+          matchingSuggestion(),
+          classicOnlySuggestion(),
+        ]),
+      }),
+    );
+
+    expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
+    expect(screen.getByText('tests:', { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByText(/assertion failed/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('button', { name: /Failure Summary \(classic\)/ }),
+    ).toBeInTheDocument();
   });
 
   test('shows every count, zeros included', () => {
@@ -386,7 +439,7 @@ describe('SummaryTab loading and error states', () => {
     expect(
       screen.getByText('No failures found in the summary.'),
     ).toBeInTheDocument();
-    expect(screen.queryByTitle('Loading...')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
   });
 
   test('reports a failed load as a line in the list, like the classic tab', () => {
@@ -779,11 +832,12 @@ describe('SummaryTab classic section folding', () => {
       </MemoryRouter>
     );
 
-    // Folded under its heading while the artifact is still loading...
+    // Not shown while the artifact is still loading...
     const { rerender } = render(tab({ summaryLoading: true }));
     expect(
-      screen.getByRole('button', { name: /Failure Summary \(classic\)/ }),
-    ).toHaveAttribute('aria-expanded', 'false');
+      screen.queryByRole('button', { name: /Failure Summary \(classic\)/ }),
+    ).toBeNull();
+    expect(screen.queryByText(/application crashed/)).toBeNull();
 
     // ...then the only content there is.
     rerender(tab({ summary: buildTestSummary('') }));

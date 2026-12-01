@@ -4,7 +4,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faChevronLeft,
   faChevronRight,
-  faSpinner,
 } from '@fortawesome/free-solid-svg-icons';
 
 import {
@@ -51,7 +50,7 @@ function DetailsPanel({
     selectedJobFull,
     jobDetails,
     jobLogUrls,
-    jobDetailLoading,
+    panelLoading,
     jobArtifactsLoading,
     logViewerUrl,
     logViewerFullUrl,
@@ -117,18 +116,6 @@ function DetailsPanel({
             />
           </button>
         )}
-        {(jobDetailLoading || jobArtifactsLoading) && (
-          <div className="overlay">
-            <div>
-              <FontAwesomeIcon
-                icon={faSpinner}
-                pulse
-                className="th-spinner-lg"
-                title="Loading..."
-              />
-            </div>
-          </div>
-        )}
         <SummaryPanel
           hiddenOnMobile={mobile && !summaryOpen}
           selectedJobFull={selectedJobFull}
@@ -147,6 +134,7 @@ function DetailsPanel({
           bugs={bugs}
           user={user}
           taskExpired={taskExpired}
+          panelLoading={panelLoading}
         />
         <span className="job-tabs-divider" />
         <TabsPanel
@@ -154,6 +142,7 @@ function DetailsPanel({
           selectedJobFull={selectedJobFull}
           currentRepo={currentRepo}
           jobDetails={jobDetails}
+          panelLoading={panelLoading}
           jobArtifactsLoading={jobArtifactsLoading}
           perfJobDetail={perfJobDetail}
           repoName={currentRepo?.name}

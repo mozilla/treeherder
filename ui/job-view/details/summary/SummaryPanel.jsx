@@ -1,6 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 
+import { isClassified } from '../../../helpers/job';
 import JobInfo from '../../../shared/JobInfo';
 
 import ActionBar from './ActionBar';
@@ -23,6 +24,7 @@ class SummaryPanel extends React.PureComponent {
       currentRepo,
       classificationMap,
       taskExpired = false,
+      panelLoading = false,
       hiddenOnMobile = false,
     } = this.props;
 
@@ -47,6 +49,19 @@ class SummaryPanel extends React.PureComponent {
         value: logParsingValue,
       },
     ];
+    // The push list tells that a job is classified, and as what, before its
+    // classifications are loaded: enough to show the block in its place.
+    const classificationLoading =
+      panelLoading &&
+      !latestClassification &&
+      !!selectedJobFull &&
+      isClassified(selectedJobFull) &&
+      !!classificationMap[selectedJobFull.failure_classification_id];
+    const classification = classificationLoading
+      ? {
+          failure_classification_id: selectedJobFull.failure_classification_id,
+        }
+      : latestClassification;
     const artifactStatus = [
       {
         title: 'Artifact parsing status',
@@ -85,13 +100,14 @@ class SummaryPanel extends React.PureComponent {
             />
             <div id="summary-panel-content">
               <ul className="list-unstyled">
-                {latestClassification && (
+                {classification && (
                   <ClassificationsPanel
                     job={selectedJobFull}
-                    classification={latestClassification}
+                    classification={classification}
                     classificationMap={classificationMap}
                     bugs={bugs}
                     currentRepo={currentRepo}
+                    loading={classificationLoading}
                   />
                 )}
                 <StatusPanel
@@ -100,7 +116,12 @@ class SummaryPanel extends React.PureComponent {
                 />
                 <JobInfo
                   job={selectedJobFull}
-                  extraFields={[...logStatus, ...artifactStatus]}
+                  partial={panelLoading}
+                  // Not known yet for a job that is still loading: its rows
+                  // would claim it has no log and no artifact.
+                  extraFields={
+                    panelLoading ? [] : [...logStatus, ...artifactStatus]
+                  }
                   currentRepo={currentRepo}
                 />
                 <DependsOn
@@ -135,6 +156,7 @@ SummaryPanel.propTypes = {
   logViewerUrl: PropTypes.string,
   logViewerFullUrl: PropTypes.string,
   taskExpired: PropTypes.bool,
+  panelLoading: PropTypes.bool,
   hiddenOnMobile: PropTypes.bool,
 };
 

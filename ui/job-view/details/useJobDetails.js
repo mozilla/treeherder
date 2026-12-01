@@ -14,6 +14,13 @@ import JobModel from '../../models/job';
 import JobLogUrlModel from '../../models/jobLogUrl';
 import PerfSeriesModel from '../../models/perfSeries';
 import { Perfdocs } from '../../perfherder/perf-helpers/perfdocs';
+import {
+  getCachedJobDetails,
+  jobDetailsCacheKey,
+  peekCachedJobDetails,
+  setCachedJobDetails,
+  updateCachedJobDetails,
+} from './jobDetailsCache';
 import useJobSummary from './useJobSummary';
 import useLineBugSuggestions from './useLineBugSuggestions';
 
@@ -125,8 +132,196 @@ const processPerfData = (rowOrResponse, repoName, frameworks) => {
   return perfJobDetail;
 };
 
+// What the hook returns for a job nothing is loaded for. The arrays are
+// shared, so their identity is the same on every render: useJobSummary and
+// the tabs memoize on them.
+const NO_ITEMS = [];
+const EMPTY_PANEL = {
+  job: null,
+  jobDetails: NO_ITEMS,
+  jobLogUrls: NO_ITEMS,
+  logViewerUrl: null,
+  logViewerFullUrl: null,
+  perfJobDetail: NO_ITEMS,
+  jobRevision: null,
+  logParseStatus: 'unavailable',
+  classifications: NO_ITEMS,
+  testGroups: NO_ITEMS,
+  bugs: NO_ITEMS,
+  taskExpired: false,
+};
+const NOTHING_LOADED = { key: null, panel: null, bugSuggestions: null };
+
+const COMM_REPOS = ['comm-autoland', 'comm-central', 'try-comm-central'];
+
+// A request that is awaited late gets its outcome captured at creation: if an
+// earlier await throws (the load is aborted), its rejection would otherwise
+// escape as unhandled.
+const settle = promise =>
+  promise.then(
+    value => ({ value }),
+    error => ({ error }),
+  );
+
+/**
+ * Everything the details panel shows of a job, bug suggestions aside, loaded
+ * as a whole: the panel is rendered from one result rather than from requests
+ * landing one after the other, each adding a tab or a row.
+ *
+ * @returns {Promise<{ panel: Object, complete: boolean }>} `complete` is
+ *   false when part of it could not be loaded or is not final yet (a log
+ *   still being parsed), in which case it is not worth caching.
+ */
+const loadPanel = async ({
+  selectedJob,
+  currentRepo,
+  push,
+  frameworks,
+  signal,
+}) => {
+  const artifactsParams = {
+    jobId: selectedJob.id,
+    taskId: selectedJob.task_id,
+    run: selectedJob.retry_id,
+    rootUrl: currentRepo.tc_root_url,
+  };
+
+  const jobPromise =
+    'logs' in selectedJob
+      ? Promise.resolve(selectedJob)
+      : JobModel.get(currentRepo.name, selectedJob.id, signal);
+  const artifactsPromise = settle(
+    getData(getArtifactsUrl(artifactsParams), signal),
+  );
+  const builtFromPromise = COMM_REPOS.includes(currentRepo.name)
+    ? settle(
+        getData(
+          getArtifactsUrl({
+            ...artifactsParams,
+            artifactPath: 'public/build/built_from.json',
+          }),
+        ),
+      )
+    : null;
+  const perfPromise = settle(
+    PerfSeriesModel.getJobData(currentRepo.name, { job_id: selectedJob.id }),
+  );
+
+  const [jobResultData, jobLogUrlResult, taskData, classificationsResult] =
+    await Promise.all([
+      jobPromise,
+      JobLogUrlModel.getList({ job_id: selectedJob.id }, signal),
+      fetchTaskData(selectedJob.task_id, currentRepo.tc_root_url),
+      fetchClassifications(selectedJob.id, signal),
+    ]);
+  const [artifactsResult, builtFromResult, perfResult] = await Promise.all([
+    artifactsPromise,
+    builtFromPromise,
+    perfPromise,
+  ]);
+
+  const fullJob = {
+    ...jobResultData,
+    hasSideBySide: selectedJob.hasSideBySide,
+    taskQueueId: taskData.taskQueueId,
+    taskDependencies: taskData.dependencies,
+  };
+  addAggregateFields(fullJob);
+
+  const jobLogUrls = jobLogUrlResult.filter(
+    log => !log.name.endsWith('_json'),
+  );
+  const logViewerUrl = getLogViewerUrl(
+    selectedJob.id,
+    currentRepo.name,
+    null,
+    fullJob,
+  );
+
+  const artifactsLoaded =
+    !artifactsResult.error && !artifactsResult.value.failureStatus;
+  let jobDetails = artifactsLoaded
+    ? formatArtifacts(
+        artifactsResult.value.data?.artifacts || [],
+        artifactsParams,
+      )
+    : [];
+  if (builtFromResult?.value && !builtFromResult.value.failureStatus) {
+    jobDetails = [...jobDetails, ...builtFromResult.value.data];
+  }
+
+  let perfJobDetail = [];
+  let perfLoaded = !perfResult.error && !perfResult.value.failureStatus;
+  if (perfLoaded) {
+    try {
+      perfJobDetail = processPerfData(
+        perfResult.value,
+        currentRepo.name,
+        frameworks,
+      );
+    } catch {
+      // The frameworks are not loaded yet, or the response has another shape.
+      perfLoaded = false;
+    }
+  }
+
+  return {
+    panel: {
+      job: fullJob,
+      jobDetails,
+      jobLogUrls,
+      logViewerUrl,
+      logViewerFullUrl: `${window.location.origin}${logViewerUrl}`,
+      perfJobDetail,
+      jobRevision: push ? push.revision : null,
+      logParseStatus: jobLogUrls[0]?.parse_status || 'unavailable',
+      classifications: classificationsResult.classifications,
+      testGroups: taskData.testGroups,
+      bugs: classificationsResult.bugs,
+      taskExpired: taskData.taskExpired,
+    },
+    complete:
+      artifactsLoaded &&
+      perfLoaded &&
+      !taskData.taskExpired &&
+      // Bug suggestions and perf data both come out of the parsed log.
+      jobLogUrls.every(log => log.parse_status !== 'pending'),
+  };
+};
+
+/**
+ * The classic failure summary data (`/bug_suggestions/`) of a job.
+ *
+ * @returns {Promise<?{ bugSuggestions: Array, complete: boolean }>} null when
+ *   the request was aborted: whatever aborted it owns the state from there.
+ */
+const loadBugSuggestions = (jobId, signal) =>
+  BugSuggestionsModel.get(jobId, signal).then(
+    result => ({
+      bugSuggestions: prepareBugSuggestions(
+        Array.isArray(result) ? result : [],
+      ),
+      complete: true,
+    }),
+    error =>
+      error.name === 'AbortError'
+        ? null
+        : { bugSuggestions: [], complete: false },
+  );
+
+// An entry is only good for the frameworks its perf data was named with: they
+// arrive after the first job when that job is selected from the URL.
+const cachedFor = (entry, frameworks) =>
+  entry && entry.frameworks === frameworks ? entry : null;
+
 /**
  * Custom hook for managing job details fetching with proper cleanup and debouncing.
+ *
+ * What it returns is derived from the selected job on every render: the data
+ * loaded for another job is never returned, and neither is a blank in between
+ * for a job that is in the session cache (see jobDetailsCache). While a job is
+ * loading, `panelLoading` is true and `selectedJobFull` is the job as the push
+ * list has it, which is enough to say which job the panel is about.
  *
  * @param {Object} selectedJob - The currently selected job from Redux
  * @param {Object} currentRepo - The current repository
@@ -135,29 +330,12 @@ const processPerfData = (rowOrResponse, repoName, frameworks) => {
  * @returns {Object} - Job details state and loading flags
  */
 function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
-  const [selectedJobFull, setSelectedJobFull] = useState(null);
-  const [jobDetails, setJobDetails] = useState([]);
-  const [jobLogUrls, setJobLogUrls] = useState([]);
-  const [jobDetailLoading, setJobDetailLoading] = useState(false);
-  const [jobArtifactsLoading, setJobArtifactsLoading] = useState(false);
-  const [logViewerUrl, setLogViewerUrl] = useState(null);
-  const [logViewerFullUrl, setLogViewerFullUrl] = useState(null);
-  const [perfJobDetail, setPerfJobDetail] = useState([]);
-  const [jobRevision, setJobRevision] = useState(null);
-  const [logParseStatus, setLogParseStatus] = useState('unavailable');
-  const [classifications, setClassifications] = useState([]);
-  const [testGroups, setTestGroups] = useState([]);
-  const [bugs, setBugs] = useState([]);
-  // Classic failure summary data (`/bug_suggestions/`), fetched here so it
-  // loads in the background rather than when its section of the Summary tab
-  // is opened. `null` means not yet loaded.
-  const [bugSuggestions, setBugSuggestions] = useState(null);
-  const [bugSuggestionsLoading, setBugSuggestionsLoading] = useState(false);
-  const [taskExpired, setTaskExpired] = useState(false);
+  // The last load to land, with the job it belongs to. Bug suggestions are
+  // the classic failure summary data (`/bug_suggestions/`), fetched here so
+  // they load in the background rather than when their section of the Summary
+  // tab is opened. `null` means not yet loaded.
+  const [loaded, setLoaded] = useState(NOTHING_LOADED);
 
-  // Refs for cleanup
-  const abortControllerRef = useRef(null);
-  const debounceTimerRef = useRef(null);
   const previousJobIdRef = useRef(null);
   const isFirstLoadRef = useRef(true);
 
@@ -167,21 +345,44 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
   const pushListRef = useRef(pushList);
   pushListRef.current = pushList;
 
+  const jobId = selectedJob?.id ?? null;
+  const key =
+    jobId !== null && currentRepo
+      ? jobDetailsCacheKey(currentRepo.name, jobId)
+      : null;
+  // Only a finished job is read from, or written to, the cache.
+  const isFinal = selectedJob?.state === 'completed';
+
+  const applyClassifications = useCallback(
+    (jobKey, { classifications, bugs }, failureClassificationId) => {
+      setLoaded(prev =>
+        prev.key === jobKey && prev.panel
+          ? { ...prev, panel: { ...prev.panel, classifications, bugs } }
+          : prev,
+      );
+      updateCachedJobDetails(jobKey, entry => ({
+        ...entry,
+        panel: { ...entry.panel, classifications, bugs },
+        failureClassificationId:
+          failureClassificationId ?? entry.failureClassificationId,
+      }));
+    },
+    [],
+  );
+
   // Update classifications when the classification changed event fires
   const updateClassifications = useCallback(async () => {
-    if (!selectedJob) return;
+    if (!key) return;
 
     try {
-      const result = await fetchClassifications(selectedJob.id);
-      setClassifications(result.classifications);
-      setBugs(result.bugs);
+      applyClassifications(key, await fetchClassifications(jobId));
     } catch (error) {
       if (error.name !== 'AbortError') {
         // eslint-disable-next-line no-console
         console.error('Error updating classifications:', error);
       }
     }
-  }, [selectedJob]);
+  }, [key, jobId, applyClassifications]);
 
   // Listen for classification changed events
   useEffect(() => {
@@ -200,284 +401,116 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
 
   // Main effect for loading job details
   useEffect(() => {
-    // If no job is selected, clear the state
     if (!selectedJob) {
-      setSelectedJobFull(null);
-      setTaskExpired(false);
       previousJobIdRef.current = null;
       isFirstLoadRef.current = true;
-      return;
+      return undefined;
     }
+    if (!key) return undefined;
 
-    const jobId = selectedJob.id;
-
-    // Determine if we need to reload
-    const isNewJob = previousJobIdRef.current !== jobId;
-    const isFirstLoad = isFirstLoadRef.current;
-
-    // For subsequent loads (not first), we debounce
-    // For first load or initial job selection, load immediately
-    const shouldDebounce = !isFirstLoad && !isNewJob;
-
-    // Drop the previous job's data immediately so the details panel (and the
-    // tabs derived from it) never renders one job's artifacts under another.
-    if (isNewJob && !isFirstLoad) {
-      setJobDetails([]);
-      setPerfJobDetail([]);
-      setTestGroups([]);
-      setBugSuggestions(null);
-    }
-
-    const loadJobDetails = async (signal) => {
-      if (!currentRepo) return;
-
-      setJobDetailLoading(true);
-      setJobArtifactsLoading(true);
-      setBugSuggestionsLoading(true);
-
-      try {
-        const push = pushListRef.current.find(
-          (p) => p.id === selectedJob.push_id,
-        );
-
-        const artifactsParams = {
-          jobId: selectedJob.id,
-          taskId: selectedJob.task_id,
-          run: selectedJob.retry_id,
-          rootUrl: currentRepo.tc_root_url,
-        };
-
-        // Start all promises
-        const jobPromise =
-          'logs' in selectedJob
-            ? Promise.resolve(selectedJob)
-            : JobModel.get(currentRepo.name, selectedJob.id, signal);
-
-        const jobArtifactsPromise = getData(
-          getArtifactsUrl(artifactsParams),
-          signal,
-        );
-
-        let builtFromArtifactPromise;
-        if (
-          currentRepo.name === 'comm-autoland' ||
-          currentRepo.name === 'comm-central' ||
-          currentRepo.name === 'try-comm-central'
-        ) {
-          builtFromArtifactPromise = getData(
-            getArtifactsUrl({
-              ...artifactsParams,
-              artifactPath: 'public/build/built_from.json',
-            }),
-          );
-        }
-
-        const jobLogUrlPromise = JobLogUrlModel.getList(
-          { job_id: selectedJob.id },
-          signal,
-        );
-
-        const perfPromise = PerfSeriesModel.getJobData(currentRepo.name, {
-          job_id: selectedJob.id,
-        });
-
-        const taskDataPromise = fetchTaskData(
-          selectedJob.task_id,
-          currentRepo.tc_root_url,
-        );
-
-        const classificationsPromise = fetchClassifications(
-          selectedJob.id,
-          signal,
-        );
-
-        // The failure catch is attached at creation: this promise is awaited
-        // last, and if an earlier await throws (e.g. the whole load is
-        // aborted), its rejection would otherwise escape as unhandled.
-        const bugSuggestionsPromise = BugSuggestionsModel.get(
-          selectedJob.id,
-          signal,
-        ).catch((error) => ({ failed: error }));
-
-        // Wait for main data
-        const [
-          jobResultData,
-          jobLogUrlResult,
-          taskData,
-          classificationsResult,
-        ] = await Promise.all([
-          jobPromise,
-          jobLogUrlPromise,
-          taskDataPromise,
-          classificationsPromise,
-        ]);
-
-        // Check if we were aborted
-        if (signal.aborted) return;
-
-        // Process job result
-        const fullJob = {
-          ...jobResultData,
-          hasSideBySide: selectedJob.hasSideBySide,
-          taskQueueId: taskData.taskQueueId,
-          taskDependencies: taskData.dependencies,
-        };
-        addAggregateFields(fullJob);
-
-        // Process log URLs
-        const filteredLogUrls = jobLogUrlResult.filter(
-          (log) => !log.name.endsWith('_json'),
-        );
-
-        let parseStatus = 'unavailable';
-        if (filteredLogUrls.length && filteredLogUrls[0].parse_status) {
-          parseStatus = filteredLogUrls[0].parse_status;
-        }
-
-        const logUrl = getLogViewerUrl(
-          selectedJob.id,
-          currentRepo.name,
-          null,
-          fullJob,
-        );
-        const fullLogUrl = `${window.location.origin}${logUrl}`;
-
-        // Update state with main job data
-        setSelectedJobFull(fullJob);
-        setJobLogUrls(filteredLogUrls);
-        setLogParseStatus(parseStatus);
-        setLogViewerUrl(logUrl);
-        setLogViewerFullUrl(fullLogUrl);
-        setJobRevision(push ? push.revision : null);
-        setTestGroups(taskData.testGroups);
-        setTaskExpired(taskData.taskExpired);
-        setClassifications(classificationsResult.classifications);
-        setBugs(classificationsResult.bugs);
-
-        // For failed jobs, show the panel immediately
-        if (
-          ['busted', 'testfailed', 'exception'].includes(fullJob.resultStatus)
-        ) {
-          setJobDetailLoading(false);
-        }
-
-        // Handle artifacts separately (can be slower)
-        try {
-          const jobArtifactsResult = await jobArtifactsPromise;
-          if (signal.aborted) return;
-
-          let details = jobArtifactsResult.data.artifacts
-            ? formatArtifacts(
-                jobArtifactsResult.data.artifacts,
-                artifactsParams,
-              )
-            : [];
-
-          if (builtFromArtifactPromise) {
-            const builtFromResult = await builtFromArtifactPromise;
-            if (!builtFromResult.failureStatus) {
-              details = [...details, ...builtFromResult.data];
-            }
-          }
-
-          setJobDetails(details);
-          setJobArtifactsLoading(false);
-        } catch (error) {
-          if (error.name !== 'AbortError') {
-            setJobArtifactsLoading(false);
-          }
-        }
-
-        // Handle perf data
-        try {
-          const perfResult = await perfPromise;
-          if (signal.aborted) return;
-
-          const perfDetails = processPerfData(
-            perfResult,
-            currentRepo.name,
-            frameworks,
-          );
-          setPerfJobDetail(perfDetails);
-
-          // For non-failed jobs, wait for perf data before hiding loading
-          if (
-            !['busted', 'testfailed', 'exception'].includes(
-              fullJob.resultStatus,
-            )
-          ) {
-            setJobDetailLoading(false);
-          }
-        } catch (error) {
-          if (error.name !== 'AbortError') {
-            setPerfJobDetail([]);
-            setJobDetailLoading(false);
-          }
-        }
-
-        // Handle bug suggestions (classic Failure Summary data)
-        const bugSuggestionsResult = await bugSuggestionsPromise;
-        if (signal.aborted) return;
-
-        if (bugSuggestionsResult?.failed) {
-          if (bugSuggestionsResult.failed.name !== 'AbortError') {
-            setBugSuggestions([]);
-            setBugSuggestionsLoading(false);
-          }
-        } else {
-          setBugSuggestions(
-            prepareBugSuggestions(
-              Array.isArray(bugSuggestionsResult) ? bugSuggestionsResult : [],
-            ),
-          );
-          setBugSuggestionsLoading(false);
-        }
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          // eslint-disable-next-line no-console
-          console.error('Error loading job details:', error);
-          setJobDetailLoading(false);
-          setJobArtifactsLoading(false);
-          setBugSuggestionsLoading(false);
-        }
-      }
-    };
-
-    // Cancel any pending operations
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
-    // Create new abort controller
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
-    // Update tracking refs
+    // The first load of a job starts at once. Loading the selected job again
+    // (it completed, it was classified) is debounced.
+    const shouldDebounce =
+      !isFirstLoadRef.current && previousJobIdRef.current === jobId;
     previousJobIdRef.current = jobId;
     isFirstLoadRef.current = false;
 
-    if (shouldDebounce) {
-      // Debounce for rapid job switching (e.g., keyboard navigation)
-      debounceTimerRef.current = setTimeout(() => {
-        debounceTimerRef.current = null;
-        loadJobDetails(abortController.signal);
-      }, JOB_DETAILS_DEBOUNCE_MS);
-    } else {
-      // Load immediately for first selection or new job
-      loadJobDetails(abortController.signal);
+    const abortController = new AbortController();
+    const { signal } = abortController;
+    const failureClassificationId = selectedJob.failure_classification_id;
+
+    const cached = isFinal
+      ? cachedFor(getCachedJobDetails(key), frameworks)
+      : null;
+    if (cached) {
+      // Already rendered from the cache. Holding it in state too keeps it on
+      // screen once the entry is evicted or too old to be served.
+      setLoaded(prev =>
+        prev.key === key &&
+        prev.panel === cached.panel &&
+        prev.bugSuggestions === cached.bugSuggestions
+          ? prev
+          : { key, panel: cached.panel, bugSuggestions: cached.bugSuggestions },
+      );
+      // The one thing a job of the push list tells that the entry is behind
+      // on: someone classified it since.
+      if (cached.failureClassificationId !== failureClassificationId) {
+        fetchClassifications(jobId, signal)
+          .then(result => {
+            if (signal.aborted) return;
+            applyClassifications(key, result, failureClassificationId);
+          })
+          .catch(error => {
+            if (error.name !== 'AbortError') {
+              // eslint-disable-next-line no-console
+              console.error('Error updating classifications:', error);
+            }
+          });
+      }
+      return () => abortController.abort();
     }
 
-    // Cleanup function
+    const load = () => {
+      const panelTask = loadPanel({
+        selectedJob,
+        currentRepo,
+        push: pushListRef.current.find(p => p.id === selectedJob.push_id),
+        frameworks,
+        signal,
+      }).catch(error => {
+        if (error.name === 'AbortError') return null;
+        // eslint-disable-next-line no-console
+        console.error('Error loading job details:', error);
+        return { panel: EMPTY_PANEL, complete: false, failed: true };
+      });
+      const bugSuggestionsTask = loadBugSuggestions(jobId, signal);
+
+      // Until its own result lands, each half keeps what is on screen for
+      // this job (it is being loaded again), or stays loading (a new job).
+      panelTask.then(result => {
+        if (!result || signal.aborted) return;
+        setLoaded(prev => {
+          const sameJob = prev.key === key;
+          // A failed reload leaves the data already shown where it is.
+          if (result.failed && sameJob && prev.panel) return prev;
+          return {
+            key,
+            panel: result.panel,
+            bugSuggestions: sameJob ? prev.bugSuggestions : null,
+          };
+        });
+      });
+      bugSuggestionsTask.then(result => {
+        if (!result || signal.aborted) return;
+        setLoaded(prev => ({
+          key,
+          panel: prev.key === key ? prev.panel : null,
+          bugSuggestions: result.bugSuggestions,
+        }));
+      });
+
+      Promise.all([panelTask, bugSuggestionsTask]).then(([panel, bugs]) => {
+        if (signal.aborted || !isFinal) return;
+        if (!panel?.complete || !bugs?.complete) return;
+        setCachedJobDetails(key, {
+          panel: panel.panel,
+          bugSuggestions: bugs.bugSuggestions,
+          failureClassificationId,
+          frameworks,
+        });
+      });
+    };
+
+    let debounceTimer = null;
+    if (shouldDebounce) {
+      // Debounce for rapid job switching (e.g., keyboard navigation)
+      debounceTimer = setTimeout(load, JOB_DETAILS_DEBOUNCE_MS);
+    } else {
+      load();
+    }
+
     return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      clearTimeout(debounceTimer);
       abortController.abort();
     };
     // We track the specific fields that should trigger a reload. The
@@ -493,11 +526,24 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
     frameworks,
   ]);
 
+  // Derived during render, not in an effect: a job in the cache then paints
+  // in the commit that selects it, and what was loaded for the job selected
+  // before is never rendered under this one.
+  const current = key && loaded.key === key ? loaded : null;
+  const cached =
+    key && isFinal ? cachedFor(peekCachedJobDetails(key), frameworks) : null;
+  const panel = current?.panel ?? cached?.panel ?? null;
+  const shown = panel ?? EMPTY_PANEL;
+  const bugSuggestions =
+    current?.bugSuggestions ?? cached?.bugSuggestions ?? null;
+  const panelLoading = Boolean(key) && !panel;
+  const bugSuggestionsLoading = Boolean(key) && bugSuggestions === null;
+
   // Summary tab data (`summary.jsonl`), loaded here rather than in the tab so
   // it survives tab switches and job reselection, and is cached per artifact.
   const { summary, summaryLoading, summaryError } = useJobSummary(
     selectedJob,
-    jobDetails,
+    shown.jobDetails,
   );
   const lineBugSuggestions = useLineBugSuggestions(
     selectedJob,
@@ -507,26 +553,28 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
   );
 
   return {
-    selectedJobFull,
-    jobDetails,
-    jobLogUrls,
-    jobDetailLoading,
-    jobArtifactsLoading,
-    logViewerUrl,
-    logViewerFullUrl,
-    perfJobDetail,
-    jobRevision,
-    logParseStatus,
-    classifications,
-    testGroups,
-    bugs,
+    // Until the job itself is loaded, the job of the push list stands in.
+    selectedJobFull: key ? (shown.job ?? selectedJob) : null,
+    jobDetails: shown.jobDetails,
+    jobLogUrls: shown.jobLogUrls,
+    panelLoading,
+    // The artifacts are part of the panel: they land with the rest of it.
+    jobArtifactsLoading: panelLoading,
+    logViewerUrl: shown.logViewerUrl,
+    logViewerFullUrl: shown.logViewerFullUrl,
+    perfJobDetail: shown.perfJobDetail,
+    jobRevision: shown.jobRevision,
+    logParseStatus: shown.logParseStatus,
+    classifications: shown.classifications,
+    testGroups: shown.testGroups,
+    bugs: shown.bugs,
     bugSuggestions,
     bugSuggestionsLoading,
     lineBugSuggestions,
     summary,
     summaryLoading,
     summaryError,
-    taskExpired,
+    taskExpired: shown.taskExpired,
   };
 }
 

@@ -2,11 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faAngleDown,
-  faAngleUp,
-  faSpinner,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown, faAngleUp } from '@fortawesome/free-solid-svg-icons';
 
 import {
   buildFailureSuggestions,
@@ -27,6 +23,7 @@ import BugFiler from '../../../../shared/BugFiler';
 import InternalIssueFiler from '../../../../shared/InternalIssueFiler';
 import ListItem from '../../../../shared/tabs/failureSummary/ListItem';
 import SuggestionsListItem from '../../../../shared/tabs/failureSummary/SuggestionsListItem';
+import TabPlaceholder from '../TabPlaceholder';
 
 import NewFailuresMessage from './NewFailuresMessage';
 import SummaryItem from './SummaryItem';
@@ -75,6 +72,7 @@ OutcomeCount.propTypes = {
 };
 
 const SummaryTab = ({
+  panelLoading = false,
   summary = null,
   summaryLoading = false,
   summaryError = null,
@@ -276,6 +274,19 @@ const SummaryTab = ({
   const jobLogsAllParsed =
     logs.length > 0 && logs.every((jlu) => jlu.parse_status !== 'pending');
 
+  // What the tab shows comes from three loads: the job, its summary artifact
+  // and its bug suggestions. Rendering them as they land makes the tab change
+  // several times over for one job (a line saying there is no summary, then
+  // the summary, then its bugs and the classic section), so a placeholder
+  // stands for all of it until the last one is in.
+  if (panelLoading || summaryLoading || bugSuggestionsLoading) {
+    return (
+      <div id="summary-tab" role="region" aria-label="Summary">
+        <TabPlaceholder />
+      </div>
+    );
+  }
+
   return (
     <div id="summary-tab" role="region" aria-label="Summary">
       {!!summary && (
@@ -319,8 +330,7 @@ const SummaryTab = ({
         )}
         {summaryError && <ListItem text={summaryError} />}
 
-        {!bugSuggestionsLoading &&
-          !jobLogsAllParsed &&
+        {!jobLogsAllParsed &&
           logs.map((jobLog) => (
             <li key={jobLog.id}>
               <p className="failure-summary-line-empty mb-0">
@@ -340,15 +350,15 @@ const SummaryTab = ({
             </li>
           ))}
 
-        {!bugSuggestionsLoading && logParseStatus === 'failed' && (
+        {logParseStatus === 'failed' && (
           <ListItem text="Log parsing failed.  Unable to generate failure summary." />
         )}
 
-        {!bugSuggestionsLoading && logParseStatus === 'skipped-size' && (
+        {logParseStatus === 'skipped-size' && (
           <ListItem text="Log parsing was skipped since the log exceeds the size limit." />
         )}
 
-        {!bugSuggestionsLoading && !logs.length && (
+        {!logs.length && (
           <ListItem
             text={`No logs yet available for this ${getResultState(
               selectedJob,
@@ -356,7 +366,7 @@ const SummaryTab = ({
           />
         )}
 
-        {!summaryLoading && !summaryError && suggestions.length === 0 && (
+        {!summaryError && suggestions.length === 0 && (
           <ListItem
             text={
               summary
@@ -442,19 +452,6 @@ const SummaryTab = ({
             </div>
           </li>
         )}
-
-        {summaryLoading && (
-          <div className="overlay">
-            <div>
-              <FontAwesomeIcon
-                icon={faSpinner}
-                pulse
-                className="th-spinner-lg"
-                title="Loading..."
-              />
-            </div>
-          </div>
-        )}
       </ul>
       {isBugFilerOpen && (
         <BugFiler
@@ -488,6 +485,7 @@ const SummaryTab = ({
 };
 
 SummaryTab.propTypes = {
+  panelLoading: PropTypes.bool,
   summary: PropTypes.shape({}),
   summaryLoading: PropTypes.bool,
   summaryError: PropTypes.string,
