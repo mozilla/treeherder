@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { Fragment, useState, useCallback, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -13,6 +13,7 @@ import {
   matchBugSuggestions,
   computeSummaryDivergence,
   findNewFailureLines,
+  groupFailureLines,
   listTestsByOutcome,
   withLineBugSuggestions,
   withWorkerLines,
@@ -28,6 +29,7 @@ import InternalIssueFiler from '../../../../shared/InternalIssueFiler';
 import ListItem from '../../../../shared/tabs/failureSummary/ListItem';
 import SuggestionsListItem from '../../../../shared/tabs/failureSummary/SuggestionsListItem';
 
+import FoldedLines from './FoldedLines';
 import NewFailuresMessage from './NewFailuresMessage';
 import SummaryItem from './SummaryItem';
 import TestOutcomeList from './TestOutcomeList';
@@ -136,6 +138,18 @@ const SummaryTab = ({
     bugSuggestions || [],
     currentRepo.name,
   );
+
+  // A test keeps its first lines in sight and folds the rest under a row that
+  // shows them (see groupFailureLines). Opening one is the job's choice, the
+  // next job starts with them all folded. Until it is made, a fold is open
+  // only when it holds the line flagged "NEW", which the banner points at.
+  const lineGroups = useMemo(
+    () => groupFailureLines(suggestions),
+    [suggestions],
+  );
+  const [foldChoice, setFoldChoice] = useState({ jobId: null, open: {} });
+  const foldChoices =
+    foldChoice.jobId === selectedJob.id ? foldChoice.open : {};
 
   // The classic failure summary is shown whenever the API returned lines.
   // Anything narrower hides data the reader can no longer reach elsewhere:
@@ -382,19 +396,46 @@ const SummaryTab = ({
             <NewFailuresMessage count={newSummaryFailures.count} />
           </li>
         )}
-        {suggestions.map((suggestion, index) => (
-          <SummaryItem
-            key={`${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
-            suggestion={suggestion}
-            showNewButton={index === newSummaryFailures.firstIndex}
-            toggleBugFiler={fileBug}
-            toggleInternalIssueFiler={fileInternalIssue}
-            selectedJob={selectedJob}
-            jobDetails={jobDetails}
-            currentRepo={currentRepo}
-            addBug={addBug}
-          />
-        ))}
+        {lineGroups.map(({ visible, hidden }) => {
+          const firstIndex = visible[0].index;
+          const foldOpen =
+            foldChoices[firstIndex] ??
+            hidden.some(({ index }) => index === newSummaryFailures.firstIndex);
+          const summaryItem = ({ suggestion, index }) => (
+            <SummaryItem
+              key={`${selectedJob.id}-${index}`}
+              suggestion={suggestion}
+              showNewButton={index === newSummaryFailures.firstIndex}
+              toggleBugFiler={fileBug}
+              toggleInternalIssueFiler={fileInternalIssue}
+              selectedJob={selectedJob}
+              jobDetails={jobDetails}
+              currentRepo={currentRepo}
+              addBug={addBug}
+            />
+          );
+
+          return (
+            <Fragment key={`${selectedJob.id}-${firstIndex}`}>
+              {visible.map(summaryItem)}
+              {hidden.length > 0 && (
+                <FoldedLines
+                  id={`summary-folded-lines-${firstIndex}`}
+                  count={hidden.length}
+                  open={foldOpen}
+                  onToggle={() =>
+                    setFoldChoice({
+                      jobId: selectedJob.id,
+                      open: { ...foldChoices, [firstIndex]: !foldOpen },
+                    })
+                  }
+                >
+                  {hidden.map(summaryItem)}
+                </FoldedLines>
+              )}
+            </Fragment>
+          );
+        })}
         {hasClassicLines && (
           <li className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}>
             {classicFoldable && (

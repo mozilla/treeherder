@@ -1231,7 +1231,7 @@ export const listTestsByOutcome = (summary) => {
  * reuses BugFiler/InternalIssueFiler but has no Bugzilla suggestion data).
  *
  * @param {ReturnType<typeof buildTestSummary>|null} summary
- * @returns {Array<{ search: string, path_end: ?string, search_terms: string[], logTarget: { texts: string[], time: ?number, after?: string[] }, classicLine?: string, stack?: string, classicStackLines?: string[], bugs: { open_recent: [], all_others: [] } }>}
+ * @returns {Array<{ search: string, path_end: ?string, search_terms: string[], logTarget: { texts: string[], time: ?number, after?: string[] }, primary: boolean, testLine?: boolean, classicLine?: string, stack?: string, classicStackLines?: string[], bugs: { open_recent: [], all_others: [] } }>}
  */
 export const buildFailureSuggestions = (summary) => {
   if (!summary) return [];
@@ -1289,6 +1289,10 @@ export const buildFailureSuggestions = (summary) => {
           primary: index === 0,
           bugs: { open_recent: [], all_others: [] },
         };
+        // A line of a test, which can have many (one per failing subtest): the
+        // Summary tab folds them past the first few. Not a harness error or a
+        // crash.
+        if (!test.harness && !test.crash) suggestion.testLine = true;
         // What the classic Failure Summary shows for this line when that is
         // not `search` itself (a UBSan report), to match the two summaries.
         if (lastResult.classicLine) {
@@ -1650,6 +1654,43 @@ export const withWorkerLines = (failureSuggestions, bugSuggestions) => {
     });
 
   return [...(failureSuggestions || []), ...workerLines];
+};
+
+/**
+ * Most failure lines of one test the Summary tab shows before it folds the
+ * rest.
+ */
+export const MAX_TEST_LINES = 5;
+
+/**
+ * The failure lines of the Summary tab by the entry they come from, in order:
+ * a test with the lines of its subtests, a harness error with the rest of its
+ * message, a line of the worker. A test with many failing subtests buries the
+ * other tests, so its lines past the first `limit` are `hidden`, for the tab
+ * to fold; never a single line, which the fold would only replace. A harness
+ * error is shown whole: the last line of a traceback is the one that names it.
+ *
+ * @param {?Array<{ primary?: boolean, testLine?: boolean }>} suggestions
+ * @param {number} [limit]
+ * @returns {Array<{ visible: Array<{ suggestion: object, index: number }>, hidden: Array<{ suggestion: object, index: number }> }>} `index` is the place of the line in `suggestions`.
+ */
+export const groupFailureLines = (suggestions, limit = MAX_TEST_LINES) => {
+  const entries = [];
+  (suggestions || []).forEach((suggestion, index) => {
+    // The lines of an entry follow its first one, the only one that is not
+    // `primary: false` (see buildFailureSuggestions).
+    if (suggestion.primary !== false || !entries.length) entries.push([]);
+    entries[entries.length - 1].push({ suggestion, index });
+  });
+
+  return entries.map(lines => {
+    const folded =
+      lines[0].suggestion.testLine === true && lines.length > limit + 1;
+    return {
+      visible: folded ? lines.slice(0, limit) : lines,
+      hidden: folded ? lines.slice(limit) : [],
+    };
+  });
 };
 
 // Exact behavior of the classic Failure Summary's filtering: drop generic
