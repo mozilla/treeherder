@@ -87,39 +87,53 @@ def write_failure_lines(job_log, log_iter):
         log_list[-1].update(action="truncated")
 
     transformer = None
-    with transaction.atomic():
-        try:
+    # Catch outside the atomic block so it rolls back before the handlers run.
+    try:
+        with transaction.atomic():
             failure_lines = create(job_log, log_list)
-        except DataError as e:
-            logger.warning(f"Got DataError inserting failure_line: {e.args} for job_log: {job_log}")
-        except OperationalError as e:
-            logger.warning("Got OperationalError inserting failure_line")
-            # Retry iff this error is the "incorrect String Value" error
-            if e.args[0] == 1366:
-                # Sometimes get an error if we can't save a string as MySQL pseudo-UTF8
-                transformer = replace_astral
-            else:
-                raise
-        except IntegrityError:
-            logger.warning("Got IntegrityError inserting failure_line")
+    except DataError as e:
+        mark_data_error(job_log, e)
+    except OperationalError as e:
+        logger.warning("Got OperationalError inserting failure_line")
+        # Retry iff this error is the "incorrect String Value" error
+        if e.args[0] == 1366:
+            # Sometimes get an error if we can't save a string as MySQL pseudo-UTF8
+            transformer = replace_astral
+        else:
+            raise
+    except IntegrityError:
+        logger.warning("Got IntegrityError inserting failure_line")
 
-            def exclude_lines(log_list):
-                exclude = set(
-                    FailureLine.objects.filter(
-                        job_log=job_log, line__in=[item["line"] for item in log_list]
-                    ).values_list("line", flat=True)
-                )
-                return (item for item in log_list if item["line"] not in exclude)
+        def exclude_lines(log_list):
+            exclude = set(
+                FailureLine.objects.filter(
+                    job_log=job_log, line__in=[item["line"] for item in log_list]
+                ).values_list("line", flat=True)
+            )
+            return (item for item in log_list if item["line"] not in exclude)
 
-            transformer = exclude_lines
+        transformer = exclude_lines
 
     # If we hit an error that might be solved by transofrming the data then retry
     if transformer is not None:
-        with transaction.atomic():
-            log_list = list(transformer(log_list))
-            failure_lines = create(job_log, log_list)
+        try:
+            with transaction.atomic():
+                log_list = list(transformer(log_list))
+                failure_lines = create(job_log, log_list)
+        except DataError as e:
+            mark_data_error(job_log, e)
 
     return failure_lines
+
+
+def mark_data_error(job_log, error):
+    """Nothing from this log was stored. Mark it FAILED rather than leaving it
+    PENDING, so the loss is visible. The bad value is in the log itself, so a
+    reparse would hit the same DataError; this records the loss rather than
+    queueing a retry."""
+    newrelic.agent.notice_error()
+    logger.error("Got DataError inserting failure_line: %s for job_log: %s", error.args, job_log)
+    job_log.update_status(JobLog.FAILED)
 
 
 _failure_line_keys = [
@@ -188,6 +202,24 @@ def create_group_result(job_log, line):
         )
 
 
+def store_group_results(job_log, group_results):
+    """Store a log's group results in their own savepoint, so that a
+    ``DataError`` here (for example an exhausted ``group_status`` id sequence,
+    bug 2084135) loses only the group results instead of rolling back the log's
+    failure lines and parse status too.
+
+    Other database errors (deadlocks, lock timeouts, duplicate keys) are left to
+    propagate so the parse task retries rather than marking the log PARSED with
+    its group results missing."""
+    try:
+        with transaction.atomic():
+            for group in group_results:
+                create_group_result(job_log, group)
+    except DataError as e:
+        newrelic.agent.notice_error()
+        logger.error("Failed to store group results for job_log %s: %s", job_log.id, e)
+
+
 def create(job_log, log_list):
     # Split the lines of this log between group_results and failure_lines because we
     # store them in separate tables.
@@ -207,8 +239,7 @@ def create(job_log, log_list):
         else:
             failure_lines.append(line)
 
-    for group in group_results:
-        create_group_result(job_log, group)
+    store_group_results(job_log, group_results)
 
     failure_line_results = [
         create_failure_line(job_log, failure_line) for failure_line in failure_lines
