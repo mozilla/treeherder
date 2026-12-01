@@ -3982,19 +3982,143 @@ describe('groupFailureLines', () => {
     expect(group.hidden).toEqual([]);
   });
 
-  test('never folds a harness error, whose last line names it', () => {
-    const traceback = [
-      'Traceback (most recent call last):',
-      ...Array.from({ length: 8 }, (_, index) => `  File "run.py", line ${index}`),
-      'PermissionError: [WinError 5] Access is denied',
-    ];
-    const lines = linesOf([
-      { action: 'log', time: 1, level: 'ERROR', message: traceback.join('\n') },
-    ]);
-    const groups = groupFailureLines(lines);
+  describe('for an error of the harness', () => {
+    // The lines of a harness error: a `log` record with this message.
+    const errorLines = message =>
+      linesOf([
+        { action: 'log', time: 1, level: 'ERROR', message: message.join('\n') },
+      ]);
+    // The frames of a traceback, indented under its first line.
+    const frames = (count, indent = '') =>
+      Array.from({ length: count }, (_, index) => [
+        `${indent}  File "run.py", line ${index}, in run`,
+        `${indent}    self.run_test()`,
+      ]).flat();
+    const textsOf = lines => lines.map(({ suggestion }) => suggestion.search);
 
-    expect(lines.length).toBeGreaterThan(MAX_TEST_LINES + 1);
-    expect(sizesOf(groups)).toEqual([[lines.length, 0]]);
+    test('keeps the first line and the exception of a traceback', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'Traceback (most recent call last):',
+          ...frames(4),
+          'PermissionError: [WinError 5] Access is denied',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'Traceback (most recent call last):',
+        'PermissionError: [WinError 5] Access is denied',
+      ]);
+      expect(textsOf(group.hidden)).toEqual(frames(4));
+    });
+
+    test('folds what follows the exception too', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          '  Failure: Traceback (most recent call last):',
+          ...frames(2),
+          'AssertionError: True != False : Tests should have passed, log:',
+          '========',
+          'SUITE-START | Running 1 tests',
+          '    appname: firefox',
+          'SUITE-END | took 51s',
+          '========',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        '  Failure: Traceback (most recent call last):',
+        'AssertionError: True != False : Tests should have passed, log:',
+      ]);
+      expect(group.hidden).toHaveLength(9);
+    });
+
+    test('finds the exception of a traceback that is indented as a whole', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'The harness failed:',
+          '    Traceback (most recent call last):',
+          ...frames(3, '    '),
+          '    ValueError: no such profile',
+          '    while starting the browser',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'The harness failed:',
+        '    ValueError: no such profile',
+      ]);
+      expect(group.hidden).toHaveLength(8);
+    });
+
+    test('keeps the exception of each traceback of a chain', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'Traceback (most recent call last):',
+          ...frames(2),
+          'KeyError: 1',
+          'During handling of the above exception, another exception occurred:',
+          'Traceback (most recent call last):',
+          ...frames(2),
+          'RuntimeError: no runner for this test',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'Traceback (most recent call last):',
+        'KeyError: 1',
+        'RuntimeError: no runner for this test',
+      ]);
+      expect(group.hidden).toHaveLength(10);
+    });
+
+    test('keeps the first three lines of a long error that is no traceback', () => {
+      const [group] = groupFailureLines(
+        errorLines(
+          Array.from({ length: 6 }, (_, index) => `line ${index + 1} of it`),
+        ),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'line 1 of it',
+        'line 2 of it',
+        'line 3 of it',
+      ]);
+      expect(group.hidden).toHaveLength(3);
+    });
+
+    test('shows a traceback whole when a fold would hide a single line', () => {
+      const lines = errorLines([
+        'Traceback (most recent call last):',
+        '  File "run.py", line 1, in <module>',
+        'ValueError: no such profile',
+      ]);
+
+      expect(sizesOf(groupFailureLines(lines))).toEqual([[3, 0]]);
+    });
+
+    test('never folds the line of a traceback that is flagged new', () => {
+      const lines = errorLines([
+        'Traceback (most recent call last):',
+        ...frames(3),
+        'ValueError: no such profile',
+      ]);
+      const [group] = groupFailureLines(lines, { newIndex: 2 });
+
+      expect(group.visible.map(({ index }) => index)).toEqual([0, 2, 7]);
+      expect(group.hidden.map(({ index }) => index)).toEqual([1, 3, 4, 5, 6]);
+    });
+  });
+
+  test('rules a test by its first lines, whatever they say', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 6));
+    lines[1].search = 'Traceback (most recent call last):';
+    lines[2].search = '  File "run.py", line 1, in run';
+    lines[4].search = 'ValueError: no such profile';
+
+    expect(
+      groupFailureLines(lines)[0].visible.map(({ index }) => index),
+    ).toEqual([0, 1, 2]);
   });
 
   test('keeps the lines of the worker out of the test before them', () => {
