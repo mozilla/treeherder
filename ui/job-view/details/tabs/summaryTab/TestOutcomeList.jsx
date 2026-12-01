@@ -4,7 +4,8 @@ import { NO_GROUP } from '../../../../helpers/testSummary';
 
 // The tests behind one count of the summary line (see listTestsByOutcome), by
 // manifest. A test comes with what the artifact says of it: why it was
-// skipped, or the statuses that made it a known intermittent.
+// skipped, the statuses that made it a known intermittent, or what the harness
+// still owed it when it stopped.
 const TestOutcomeList = ({ id, title, groups }) => (
   <section
     id={id}

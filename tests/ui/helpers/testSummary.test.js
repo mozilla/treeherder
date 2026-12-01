@@ -3569,6 +3569,7 @@ describe('listTestsByOutcome', () => {
     expect(listTestsByOutcome(summary)).toEqual({
       skipped: [],
       knownIntermittent: [],
+      notFinished: [],
     });
   });
 
@@ -3599,6 +3600,269 @@ describe('listTestsByOutcome', () => {
     expect(listTestsByOutcome(null)).toEqual({
       skipped: [],
       knownIntermittent: [],
+      notFinished: [],
     });
+  });
+});
+
+describe('runs the harness never finished', () => {
+  const findTest = (summary, groupName, testName) =>
+    summary.groups
+      .find(group => group.name === groupName)
+      .tests.find(each => each.name === testName);
+  const GROUP = 'toolkit/components/extensions/test/xpcshell/xpcshell.toml';
+  const suiteStart = (name = 'xpcshell') => ({
+    action: 'suite_start',
+    time: 0,
+    name,
+  });
+  const suiteEnd = { action: 'suite_end', time: 99 };
+  const start = (test, time = 1) => ({
+    action: 'test_start',
+    time,
+    test,
+    group: GROUP,
+  });
+  const end = (test, extra, time = 2) => ({
+    action: 'test_end',
+    time,
+    test,
+    group: GROUP,
+    ...extra,
+  });
+  // The end xpcshell logs for a test that timed out in the parallel phase: it
+  // expects the timeout, so mozlog omits `expected`, and nothing flags the
+  // retry.
+  const timedOut = test => ({
+    action: 'test_end',
+    time: 2,
+    test,
+    status: 'TIMEOUT',
+    message: 'Test timed out',
+  });
+  const willRetry = test =>
+    end(test, {
+      status: 'FAIL',
+      message: 'Test failed or timed out, will retry',
+      will_retry: true,
+    });
+
+  test('does not fail the test running when the harness stopped', () => {
+    // The worker aborted the task (max run time): the suite never ended.
+    const summary = buildTestSummary([
+      suiteStart('mochitest-browser'),
+      start('test_done.js'),
+      end('test_done.js', { status: 'PASS' }),
+      start('test_running.js', 3),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_running.js');
+    expect(test.notFinished).toBe('interrupted');
+    expect(test.success).toBe(true);
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.interrupted).toBe(true);
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      passed: 1,
+      failed: 0,
+      notFinished: 1,
+    });
+    expect(summary.realFailCounts).toEqual({});
+  });
+
+  test('still fails a test that never ended in a suite that did', () => {
+    const summary = buildTestSummary([
+      suiteStart('mochitest-media'),
+      start('test_lost.html'),
+      suiteEnd,
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_lost.html');
+    expect(test.notFinished).toBeUndefined();
+    expect(test.success).toBe(false);
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['TEST-UNEXPECTED-CRASH | test_lost.html | Test started but never finished'],
+    );
+    expect(summary.interrupted).toBe(false);
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      failed: 1,
+      notFinished: 0,
+    });
+  });
+
+  test('still fails a test that never ended when the artifact has no suite records', () => {
+    const summary = buildTestSummary([start('test_lost.html')]);
+
+    expect(findTest(summary, GROUP, 'test_lost.html').success).toBe(false);
+    expect(summary.interrupted).toBe(false);
+    expect(summary.counts).toMatchObject({ failed: 1, notFinished: 0 });
+  });
+
+  test('does not pass a test whose flagged retry never ran', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_retry.js');
+    expect(test.notFinished).toBe('awaitingRetry');
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      passed: 0,
+      failed: 0,
+      notFinished: 1,
+    });
+  });
+
+  test('takes the timeout xpcshell expects for a retry that never ran, in a suite that never ended', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_slow.js');
+    expect(test.notFinished).toBe('awaitingRetry');
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      passed: 0,
+      failed: 0,
+      notFinished: 1,
+    });
+  });
+
+  test('leaves an expected timeout alone in a suite that ended', () => {
+    const summary = buildTestSummary([
+      suiteStart('web-platform-tests'),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      suiteEnd,
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
+    expect(summary.counts).toMatchObject({ passed: 1, notFinished: 0 });
+  });
+
+  test('takes the result of the retry when it ran', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_slow.js', 10),
+      end('test_slow.js', { status: 'PASS' }, 11),
+      start('test_retry.js', 12),
+      end(
+        'test_retry.js',
+        { status: 'FAIL', expected: 'PASS', message: 'boom' },
+        13,
+      ),
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['TEST-UNEXPECTED-FAIL | test_retry.js | boom'],
+    );
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      passed: 1,
+      failed: 1,
+      notFinished: 0,
+    });
+  });
+
+  test('does not fail a retry the harness was running when it stopped', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_retry.js', 10),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_retry.js');
+    expect(test.notFinished).toBe('interrupted');
+    expect(test.retried).toBe(true);
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.counts).toMatchObject({ total: 1, notFinished: 1 });
+  });
+
+  test('goes by the suite of each test when only a later suite was cut', () => {
+    const summary = buildTestSummary([
+      suiteStart('xpcshell-selftest'),
+      start('test_lost.js'),
+      suiteEnd,
+      suiteStart(),
+      start('test_running.js'),
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_lost.js').notFinished).toBeUndefined();
+    expect(findTest(summary, GROUP, 'test_lost.js').success).toBe(false);
+    expect(findTest(summary, GROUP, 'test_running.js').notFinished).toBe(
+      'interrupted',
+    );
+    expect(summary.interrupted).toBe(true);
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      failed: 1,
+      notFinished: 1,
+    });
+  });
+
+  test('keeps the harness error that stopped the run as the failure lines', () => {
+    // xpcshell could not launch its processes: every test started in the
+    // parallel phase was left open, and the harness died on the first retry.
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_a.js'),
+      start('test_b.js'),
+      start('test_c.js'),
+      timedOut('test_c.js'),
+      {
+        action: 'error_line',
+        time: 5,
+        level: 'ERROR',
+        message: 'PermissionError: [WinError 5] Access is denied',
+      },
+    ]);
+
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['PermissionError: [WinError 5] Access is denied'],
+    );
+    expect(summary.counts).toMatchObject({
+      total: 3,
+      passed: 0,
+      failed: 0,
+      notFinished: 3,
+    });
+    expect(summary.otherFailures).toBe(1);
+  });
+
+  test('lists the tests not finished with what cut each of them off', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_running.js'),
+    ]);
+
+    expect(listTestsByOutcome(summary).notFinished).toEqual([
+      {
+        name: GROUP,
+        tests: [
+          { name: 'test_slow.js', details: ['awaiting retry after TIMEOUT'] },
+          { name: 'test_retry.js', details: ['awaiting retry after FAIL'] },
+          {
+            name: 'test_running.js',
+            details: ['running when the harness stopped'],
+          },
+        ],
+      },
+    ]);
   });
 });
