@@ -1662,6 +1662,36 @@ export const withWorkerLines = (failureSuggestions, bugSuggestions) => {
  */
 export const MAX_TEST_LINES = 3;
 
+// The line a Python traceback starts with, whatever is printed before it on
+// that line ("Error: Traceback (most recent call last):").
+const TRACEBACK_START_RE = /Traceback \(most recent call last\):\s*$/;
+
+const indentOf = text => text.length - text.trimStart().length;
+
+// Where, in the lines of an error, its tracebacks name their exception: the
+// first line less indented than the frame under "Traceback (most recent call
+// last):". Empty for an error that holds no traceback.
+const exceptionPlaces = lines => {
+  const places = new Set();
+  let inTraceback = false;
+  // The indent of the frames of the traceback being read, known from the line
+  // under its start.
+  let frameIndent = null;
+  lines.forEach(({ suggestion }, place) => {
+    const text = suggestion.search ?? '';
+    if (TRACEBACK_START_RE.test(text)) {
+      inTraceback = true;
+      frameIndent = null;
+    } else if (inTraceback && frameIndent === null) {
+      frameIndent = indentOf(text);
+    } else if (inTraceback && indentOf(text) < frameIndent) {
+      places.add(place);
+      inTraceback = false;
+    }
+  });
+  return places;
+};
+
 /**
  * The failure lines of the Summary tab by the entry they come from, in order:
  * a test with the lines of its subtests, a harness error with the rest of its
@@ -1669,8 +1699,10 @@ export const MAX_TEST_LINES = 3;
  * other tests, so its lines past the first `limit` are `hidden`, for the tab
  * to fold; never a single line, which the fold would only replace. A line
  * with bug suggestions and the line flagged new are what the reader looks
- * for: they stay `visible` wherever they are in the test. A harness error is
- * shown whole: the last line of a traceback is the one that names it.
+ * for: they stay `visible` wherever they are in the test. A harness error
+ * that is a traceback keeps what names it, its first line and the line of
+ * each exception, and folds the frames and anything printed after (a whole
+ * log, for some); any other long error keeps its first `limit` lines.
  *
  * @param {?Array<{ primary?: boolean, testLine?: boolean, bugs?: { open_recent: [], all_others: [] } }>} suggestions
  * @param {{ limit?: number, newIndex?: number }} [options] `newIndex` is the place in `suggestions` of the line flagged new (see findNewFailureLines).
@@ -1687,15 +1719,19 @@ export const groupFailureLines = (
     if (suggestion.primary !== false || !entries.length) entries.push([]);
     entries[entries.length - 1].push({ suggestion, index });
   });
-  const foldable = ({ suggestion, index }, place) =>
-    place >= limit &&
-    index !== newIndex &&
-    !suggestion.bugs?.open_recent?.length &&
-    !suggestion.bugs?.all_others?.length;
+  const pinned = ({ suggestion, index }) =>
+    index === newIndex ||
+    suggestion.bugs?.open_recent?.length > 0 ||
+    suggestion.bugs?.all_others?.length > 0;
 
   return entries.map(lines => {
-    const hidden =
-      lines[0].suggestion.testLine === true ? lines.filter(foldable) : [];
+    const exceptions =
+      lines[0].suggestion.testLine === true ? new Set() : exceptionPlaces(lines);
+    const kept = place =>
+      exceptions.size ? place === 0 || exceptions.has(place) : place < limit;
+    const hidden = lines.filter(
+      (line, place) => !kept(place) && !pinned(line),
+    );
     if (hidden.length < 2) return { visible: lines, hidden: [] };
 
     return { visible: lines.filter(line => !hidden.includes(line)), hidden };

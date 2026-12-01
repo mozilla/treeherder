@@ -3,10 +3,11 @@ import { Button } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faAngleDown, faAngleUp } from '@fortawesome/free-solid-svg-icons';
 
-// The failure lines of a test past its first few (see groupFailureLines),
-// under the row that shows and hides them: a test with many failing subtests
-// would otherwise bury the tests after it.
-const FoldedLines = ({ id, count, open, onToggle, children }) => (
+// The failure lines of a test or of a harness error that are not shown at
+// first (see groupFailureLines), under the row that shows and hides them: a
+// test with many failing subtests, or a traceback with all its frames, would
+// otherwise bury the failures after it.
+const FoldedLines = ({ id, label, open, onToggle, children }) => (
   <li>
     <Button
       variant="link"
@@ -19,7 +20,7 @@ const FoldedLines = ({ id, count, open, onToggle, children }) => (
         icon={open ? faAngleUp : faAngleDown}
         className="me-1"
       />
-      {`${count} more lines for this test`}
+      {label}
     </Button>
     <ul id={id} className="list-unstyled mb-0" hidden={!open}>
       {open && children}
@@ -29,7 +30,7 @@ const FoldedLines = ({ id, count, open, onToggle, children }) => (
 
 FoldedLines.propTypes = {
   id: PropTypes.string.isRequired,
-  count: PropTypes.number.isRequired,
+  label: PropTypes.string.isRequired,
   open: PropTypes.bool.isRequired,
   onToggle: PropTypes.func.isRequired,
   children: PropTypes.node.isRequired,
