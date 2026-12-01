@@ -1,12 +1,13 @@
 import copy
 
 import pytest
+from django.db import IntegrityError, connection
 
 from tests import test_utils
 from tests.sample_data_generator import job_data
 from treeherder.etl.jobs import _remove_existing_jobs, store_job_data
 from treeherder.etl.push import store_push_data
-from treeherder.model.models import Job, JobLog
+from treeherder.model.models import Job, JobLog, TaskclusterMetadata
 
 
 def test_ingest_single_sample_job(
@@ -436,3 +437,35 @@ def test_unscheduled_ingestion_idempotent(
     assert Job.objects.count() == 1
     job = Job.objects.get(guid=job_guid)
     assert job.state == "unscheduled"
+
+
+def test_ingest_taskcluster_metadata_once_per_job(
+    test_repository, failure_classifications, sample_data, sample_push, mock_log_parser
+):
+    """Every pulse message for a job carries its taskcluster ids; only the first
+    creates the metadata row, and the later ones skip it without the database
+    raising (and logging) a duplicate-key error."""
+    job_data = sample_data.job_data[:1]
+    job_data[0]["job"]["taskcluster_task_id"] = "V3SVuxO8TFy37En_6HcXLs"
+    job_data[0]["job"]["taskcluster_retry_id"] = 0
+
+    integrity_errors = []
+
+    def record_integrity_errors(execute, sql, params, many, context):
+        try:
+            return execute(sql, params, many, context)
+        except IntegrityError as e:
+            integrity_errors.append(e)
+            raise
+
+    with connection.execute_wrapper(record_integrity_errors):
+        for state in ("pending", "running", "completed"):
+            job_data[0]["job"]["state"] = state
+            test_utils.do_job_ingestion(test_repository, job_data, sample_push, verify_data=False)
+
+    assert integrity_errors == []
+
+    (metadata,) = TaskclusterMetadata.objects.all()
+    assert metadata.job == Job.objects.get()
+    assert metadata.task_id == "V3SVuxO8TFy37En_6HcXLs"
+    assert metadata.retry_id == 0
