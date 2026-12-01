@@ -1259,29 +1259,53 @@ describe('SummaryTab long tests folded', () => {
     });
   });
 
-  test('shows a harness error whole', () => {
+  describe('with a long error of the harness', () => {
     const traceback = [
       'Traceback (most recent call last):',
       ...Array.from({ length: 8 }, (_, index) => `  File "run.py", line ${index}`),
       'PermissionError: [WinError 5] Access is denied',
     ];
-    renderWith({
-      summary: buildTestSummary(
-        JSON.stringify({
-          action: 'log',
-          time: 1,
-          level: 'ERROR',
-          message: traceback.join('\n'),
-        }),
-      ),
+    const errorToggle = () =>
+      screen.getByRole('button', { name: '8 more lines for this error' });
+    const renderWithError = () =>
+      renderWith({
+        summary: buildTestSummary(
+          JSON.stringify({
+            action: 'log',
+            time: 1,
+            level: 'ERROR',
+            message: traceback.join('\n'),
+          }),
+        ),
+      });
+
+    test('shows its first line and its exception, and folds the frames', () => {
+      renderWithError();
+
+      expect(
+        screen.getByText('Traceback (most recent call last):'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/PermissionError: \[WinError 5\] Access is denied/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/File "run.py", line 3/)).toBeNull();
+      expect(errorToggle()).toHaveAttribute('aria-expanded', 'false');
     });
 
-    expect(
-      screen.getByText(/PermissionError: \[WinError 5\] Access is denied/),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /more lines for this test/ }),
-    ).toBeNull();
+    test('shows the frames on a click', () => {
+      renderWithError();
+      fireEvent.click(errorToggle());
+
+      const folded = document.getElementById(
+        errorToggle().getAttribute('aria-controls'),
+      );
+      expect(folded).toContainElement(
+        screen.getByText(/File "run.py", line 3/),
+      );
+      expect(folded).not.toContainElement(
+        screen.getByText(/PermissionError: \[WinError 5\] Access is denied/),
+      );
+    });
   });
 
   test('files a bug from a line that was folded', () => {

@@ -139,8 +139,8 @@ const SummaryTab = ({
     currentRepo.name,
   );
 
-  // A test keeps its first lines in sight and folds the rest under a row that
-  // shows them (see groupFailureLines). The line flagged "NEW", which the
+  // A test keeps its first lines in sight, a harness error what names it, and
+  // the rest folds under a row that shows it (see groupFailureLines). The line flagged "NEW", which the
   // banner points at, is never one of the folded ones. Opening a fold is the
   // job's choice, the next job starts with them all folded.
   const newLineIndex = newSummaryFailures.firstIndex;
@@ -420,7 +420,9 @@ const SummaryTab = ({
               {hidden.length > 0 && (
                 <FoldedLines
                   id={`summary-folded-lines-${firstIndex}`}
-                  count={hidden.length}
+                  label={`${hidden.length} more lines for this ${
+                    visible[0].suggestion.testLine ? 'test' : 'error'
+                  }`}
                   open={foldOpen}
                   onToggle={() =>
                     setFoldChoice({
