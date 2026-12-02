@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections import defaultdict
 from contextlib import closing
 from itertools import islice
@@ -45,7 +46,7 @@ def fetch_log(job_log):
             return
         raise
 
-    log_iter = _iter_json_lines(response)
+    log_iter = _iter_json_lines(response, job_log.url)
     try:
         first = next(log_iter)
     except StopIteration:
@@ -64,17 +65,150 @@ def _prepend(first, rest):
         rest.close()
 
 
-def _iter_json_lines(response):
+# A crash record's ``stackwalk_stdout`` can be tens of MB (a stack overflow lists
+# every recursive frame); a 36 MB one was seen in a wpt job. Reading a line that
+# long costs several times its size per worker process, and with seven workers per
+# pod already close to their memory limit, a few such lines crash the pod, and the
+# redelivered task crashes the next one. Longer lines are never held whole: only
+# their start and end are kept, and the record is rebuilt from those (see
+# ``_salvage_oversized_line``). The largest normal records seen are about 650 KB.
+MAX_ERRORSUMMARY_LINE_BYTES = 2 * 1024 * 1024
+OVERSIZED_LINE_HEAD_BYTES = 64 * 1024
+OVERSIZED_LINE_TAIL_BYTES = 64 * 1024
+
+
+class _OversizedLine:
+    """The first and last bytes of a line too long to keep, and its length."""
+
+    def __init__(self, start):
+        self.head = bytes(start[:OVERSIZED_LINE_HEAD_BYTES])
+        self.tail = bytes(start[-OVERSIZED_LINE_TAIL_BYTES:])
+        self.size = len(start)
+
+    def add(self, piece):
+        self.size += len(piece)
+        self.tail = (self.tail + piece)[-OVERSIZED_LINE_TAIL_BYTES:]
+
+
+def _iter_raw_lines(response):
+    """Yield the newline-separated lines of a streamed response as bytes, or as
+    an ``_OversizedLine`` for a line longer than ``MAX_ERRORSUMMARY_LINE_BYTES``,
+    so memory use stays bounded however long a line is.
+
+    ``Response.iter_lines`` can't be used: it holds the whole of a line. Only
+    ``\n`` separates records, since JSON strings can't contain a raw newline.
+    """
+    buf = bytearray()
+    oversized = None
+    for chunk in response.iter_content(chunk_size=ITER_LINES_CHUNK_SIZE):
+        start = 0
+        while True:
+            end = chunk.find(b"\n", start)
+            piece = chunk[start:] if end == -1 else chunk[start:end]
+            if oversized is not None:
+                oversized.add(piece)
+            else:
+                buf += piece
+                if len(buf) > MAX_ERRORSUMMARY_LINE_BYTES:
+                    oversized = _OversizedLine(buf)
+                    buf = bytearray()
+            if end == -1:
+                break
+            yield oversized if oversized is not None else bytes(buf)
+            buf = bytearray()
+            oversized = None
+            start = end + 1
+    if oversized is not None:
+        yield oversized
+    elif buf:
+        yield bytes(buf)
+
+
+def _iter_json_lines(response, url=None):
     """Yield one parsed JSON object per non-blank line of a streamed response,
     closing the connection when the consumer stops iterating."""
     with response:
-        for raw_line in response.iter_lines(chunk_size=ITER_LINES_CHUNK_SIZE):
+        for raw_line in _iter_raw_lines(response):
+            if isinstance(raw_line, _OversizedLine):
+                record = _salvage_oversized_line(raw_line)
+                logger.warning(
+                    "Errorsummary line of %d bytes in %s is over the %d byte limit; %s",
+                    raw_line.size,
+                    url,
+                    MAX_ERRORSUMMARY_LINE_BYTES,
+                    "stored a truncated record" if record else "skipped it",
+                )
+                if record:
+                    yield record
+                continue
             # Decode per line (rather than using ``response.text``) so unicode line
             # separators inside a JSON string are not treated as record boundaries,
             # and so malformed bytes cannot break the rest of the log.
             line = raw_line.decode("utf-8", "replace").strip()
             if line:
                 yield json.loads(line)
+
+
+_JSON_STRING = r'"(?:[^"\\]|\\.)*"'
+_JSON_SCALAR = rf"{_JSON_STRING}|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null"
+# A key and a scalar (or flat array) value, starting at the ``{`` or ``,`` before
+# it. Inside a JSON string every ``"`` is escaped, so ``, "key":`` only matches
+# the record's own structure.
+_JSON_MEMBER = re.compile(
+    rf"[{{,]\s*({_JSON_STRING})\s*:\s*({_JSON_SCALAR}|\[\s*(?:(?:{_JSON_SCALAR})\s*,?\s*)*\])\s*"
+)
+# A key whose string value runs past the end of the kept head.
+_JSON_UNTERMINATED_MEMBER = re.compile(rf'[{{,]\s*({_JSON_STRING})\s*:\s*"((?:[^"\\]|\\.)*)\\?$')
+# A trailing ``\u`` escape cut short, and a surrogate pair's first half left
+# without its second (either missing or itself cut short).
+_PARTIAL_ESCAPE = re.compile(r"(?:\\u[dD][89abAB][0-9a-fA-F]{2})?(?:\\u[0-9a-fA-F]{0,3})?$")
+
+
+def _salvage_oversized_line(line):
+    """Rebuild a record from the start and end of a line too long to keep.
+
+    The keys whose values were kept whole are recovered from both ends, and the
+    value cut off by the end of the head (in practice ``stackwalk_stdout``) keeps
+    its start, followed by a note that it was truncated. Returns ``None`` when
+    ``action`` or ``line`` can't be recovered, as the record can't be stored
+    without them.
+    """
+    head = line.head.decode("utf-8", "replace").lstrip()
+    tail = line.tail.decode("utf-8", "replace").rstrip()
+    record = {}
+
+    # From the start: consecutive members after the opening brace.
+    pos = 0
+    if head.startswith("{"):
+        while match := _JSON_MEMBER.match(head, pos):
+            record[json.loads(match[1])] = json.loads(match[2])
+            pos = match.end()
+        if partial := _JSON_UNTERMINATED_MEMBER.match(head, pos):
+            value = _PARTIAL_ESCAPE.sub("", partial[2])
+            try:
+                text = json.loads(f'"{value}"')
+            except ValueError:
+                text = ""
+            record[json.loads(partial[1])] = (
+                f"{text}\n[truncated: errorsummary line was {line.size} bytes]"
+            )
+
+    # From the end: the run of members that closes the record.
+    if tail.endswith("}"):
+        closing_run = {}
+        previous_end = None
+        for match in _JSON_MEMBER.finditer(tail):
+            if match.start() != previous_end:
+                closing_run = {}
+            closing_run[json.loads(match[1])] = json.loads(match[2])
+            previous_end = match.end()
+        if previous_end == len(tail) - 1:
+            for key, value in closing_run.items():
+                record.setdefault(key, value)
+
+    if "action" not in record or not isinstance(record.get("line"), int):
+        return None
+    return record
 
 
 def write_failure_lines(job_log, log_iter):
