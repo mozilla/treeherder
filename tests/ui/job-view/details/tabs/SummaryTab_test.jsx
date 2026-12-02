@@ -1217,10 +1217,10 @@ describe('SummaryTab long tests folded', () => {
       screen.getByRole('button', { name: '4 more lines for this test' });
     const renderWithNewLine = () =>
       renderWith({
-        summary: buildTestSummary(subtestsJsonl(8)),
+        summary: buildTestSummary(subtestsJsonl(10)),
         bugSuggestions: prepareBugSuggestions([
           {
-            search: lineOf(7),
+            search: lineOf(6),
             path_end: longTest,
             failure_new_in_rev: true,
             bugs: { open_recent: [], all_others: [] },
@@ -1228,13 +1228,15 @@ describe('SummaryTab long tests folded', () => {
         ]),
       });
 
-    test('shows that line and starts folded', () => {
+    test('shows the test down to that line and starts folded', () => {
       renderWithNewLine();
 
       expect(newLineToggle()).toHaveAttribute('aria-expanded', 'false');
-      expect(shownLine(7)).toBeInTheDocument();
+      [1, 2, 3, 4, 5, 6].forEach(number =>
+        expect(shownLine(number)).toBeInTheDocument(),
+      );
       expect(screen.getByText('NEW')).toBeInTheDocument();
-      [4, 5, 6, 8].forEach(number => expect(shownLine(number)).toBeNull());
+      [7, 8, 9, 10].forEach(number => expect(shownLine(number)).toBeNull());
     });
 
     test('keeps that line out of the fold once open', () => {
@@ -1244,14 +1246,14 @@ describe('SummaryTab long tests folded', () => {
       const folded = document.getElementById(
         newLineToggle().getAttribute('aria-controls'),
       );
-      expect(folded).toContainElement(shownLine(6));
-      expect(folded).not.toContainElement(shownLine(7));
+      expect(folded).toContainElement(shownLine(7));
+      expect(folded).not.toContainElement(shownLine(6));
     });
 
     test('shows that line before the fold', () => {
       renderWithNewLine();
 
-      const newLine = shownLine(7);
+      const newLine = shownLine(6);
       expect(
         newLine.compareDocumentPosition(newLineToggle()) &
           Node.DOCUMENT_POSITION_FOLLOWING,
