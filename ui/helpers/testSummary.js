@@ -1699,10 +1699,12 @@ const exceptionPlaces = lines => {
  * other tests, so its lines past the first `limit` are `hidden`, for the tab
  * to fold; never a single line, which the fold would only replace. A line
  * with bug suggestions and the line flagged new are what the reader looks
- * for: they stay `visible` wherever they are in the test. A harness error
- * that is a traceback keeps what names it, its first line and the line of
- * each exception, and folds the frames and anything printed after (a whole
- * log, for some); any other long error keeps its first `limit` lines.
+ * for, and a line read without the ones before it is misread ("Test timed
+ * out" has many causes): the test stays `visible` down to the last of them,
+ * so a fold only holds the end of a test. A harness error that is a traceback
+ * keeps what names it, its first line and the line of each exception, and
+ * folds the frames and anything printed after (a whole log, for some); any
+ * other long error folds as a test does.
  *
  * @param {?Array<{ primary?: boolean, testLine?: boolean, bugs?: { open_recent: [], all_others: [] } }>} suggestions
  * @param {{ limit?: number, newIndex?: number }} [options] `newIndex` is the place in `suggestions` of the line flagged new (see findNewFailureLines).
@@ -1727,11 +1729,19 @@ export const groupFailureLines = (
   return entries.map(lines => {
     const exceptions =
       lines[0].suggestion.testLine === true ? new Set() : exceptionPlaces(lines);
-    const kept = place =>
-      exceptions.size ? place === 0 || exceptions.has(place) : place < limit;
-    const hidden = lines.filter(
-      (line, place) => !kept(place) && !pinned(line),
+    // The frames of a traceback are the stack of one error, not failure lines
+    // of their own: they fold between the lines that name it. Anything else
+    // folds from the line after the last one that has to be read.
+    const lastPinned = lines.reduce(
+      (last, line, place) => (pinned(line) ? place : last),
+      -1,
     );
+    const hidden = exceptions.size
+      ? lines.filter(
+          (line, place) =>
+            place !== 0 && !exceptions.has(place) && !pinned(line),
+        )
+      : lines.slice(Math.max(limit, lastPinned + 1));
     if (hidden.length < 2) return { visible: lines, hidden: [] };
 
     return { visible: lines.filter(line => !hidden.includes(line)), hidden };

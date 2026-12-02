@@ -3957,28 +3957,42 @@ describe('groupFailureLines', () => {
   });
 
   test('never folds a line with bug suggestions', () => {
-    const lines = linesOf(subtestRecords('/a/long.html', 8));
-    lines[4].bugs.open_recent.push({ id: 1, summary: 'an open bug' });
-    lines[6].bugs.all_others.push({ id: 2, summary: 'a resolved bug' });
+    const lines = linesOf(subtestRecords('/a/long.html', 10));
+    lines[3].bugs.open_recent.push({ id: 1, summary: 'an open bug' });
+    lines[5].bugs.all_others.push({ id: 2, summary: 'a resolved bug' });
     const [group] = groupFailureLines(lines);
 
-    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 4, 6]);
-    expect(group.hidden.map(({ index }) => index)).toEqual([3, 5, 7]);
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([6, 7, 8, 9]);
   });
 
   test('never folds the line flagged new', () => {
     const lines = linesOf(subtestRecords('/a/long.html', 8));
-    const [group] = groupFailureLines(lines, { newIndex: 6 });
-
-    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 6]);
-    expect(group.hidden.map(({ index }) => index)).toEqual([3, 4, 5, 7]);
-  });
-
-  test('shows a test whole when the lines kept leave a single one to fold', () => {
-    const lines = linesOf(subtestRecords('/a/long.html', 5));
     const [group] = groupFailureLines(lines, { newIndex: 4 });
 
     expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([5, 6, 7]);
+  });
+
+  // A line read without the ones before it is misread: "Test timed out" says
+  // little when the lines that explain it are folded above it.
+  test('never folds a line that comes before one it shows', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 10));
+    const [group] = groupFailureLines(lines, { newIndex: 6 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([7, 8, 9]);
+  });
+
+  test('shows a test whole when the lines kept leave a single one to fold', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 8));
+    const [group] = groupFailureLines(lines, { newIndex: 6 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7,
+    ]);
     expect(group.hidden).toEqual([]);
   });
 
