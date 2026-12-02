@@ -801,6 +801,21 @@ def test_salvage_drops_an_escape_cut_off_by_the_head(cut):
     assert record["stackwalk_stdout"].startswith("abc\n[truncated:")
 
 
+def test_salvage_handles_arrays_without_catastrophic_backtracking():
+    import time
+
+    head = (
+        b'{"action": "crash", "line": 7, "known_intermittent": ["FAIL", "TIMEOUT"], '
+        b'"ids": [' + b"1" * 40 + b', {"nested": 1}], "stack": "abc'
+    )
+    started = time.monotonic()
+    record = failureline._salvage_oversized_line(failureline._OversizedLine(head))
+
+    assert time.monotonic() - started < 1
+    assert record["known_intermittent"] == ["FAIL", "TIMEOUT"]
+    assert record["line"] == 7
+
+
 def test_salvage_returns_none_without_action_and_line(small_line_limit):
     # The huge value is the last one, so the tail does not hold ``line`` either.
     raw_line = json.dumps({"action": "crash", "stackwalk_stdout": "x" * 5000}).encode()
