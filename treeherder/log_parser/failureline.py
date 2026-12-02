@@ -154,9 +154,10 @@ _JSON_SCALAR = rf"{_JSON_STRING}|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|nul
 # A key and a scalar (or flat array) value, starting at the ``{`` or ``,`` before
 # it. Inside a JSON string every ``"`` is escaped, so ``, "key":`` only matches
 # the record's own structure.
-_JSON_MEMBER = re.compile(
-    rf"[{{,]\s*({_JSON_STRING})\s*:\s*({_JSON_SCALAR}|\[\s*(?:(?:{_JSON_SCALAR})\s*,?\s*)*\])\s*"
-)
+# A flat array of scalars. Items must be comma-separated: an optional comma would
+# let a run of digits split into numbers in exponentially many ways.
+_JSON_FLAT_ARRAY = rf"\[\s*(?:(?:{_JSON_SCALAR})(?:\s*,\s*(?:{_JSON_SCALAR}))*)?\s*\]"
+_JSON_MEMBER = re.compile(rf"[{{,]\s*({_JSON_STRING})\s*:\s*({_JSON_SCALAR}|{_JSON_FLAT_ARRAY})\s*")
 # A key whose string value runs past the end of the kept head.
 _JSON_UNTERMINATED_MEMBER = re.compile(rf'[{{,]\s*({_JSON_STRING})\s*:\s*"((?:[^"\\]|\\.)*)\\?$')
 # A trailing ``\u`` escape cut short, and a surrogate pair's first half left
