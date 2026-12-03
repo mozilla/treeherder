@@ -99,14 +99,27 @@ class ArtifactBuilderCollection:
             # and we cannot use its `decode_unicode=True` mode, since otherwise Unicode newline
             # characters such as `\u0085` (which can appear in test output) are treated the same
             # as `\n` or `\r`, and so split into unwanted additional lines by `iter_lines()`.
-            for line in response.iter_lines(chunk_size=ITER_LINES_CHUNK_SIZE):
-                for builder in self.builders:
-                    try:
-                        # Using `replace` to prevent malformed unicode (which might possibly exist
-                        # in test message output) from breaking parsing of the rest of the log.
-                        builder.parse_line(line.decode("utf-8", "replace"))
-                    except EmptyPerformanceDataError:
-                        logger.warning("We have parsed an empty PERFHERDER_DATA for %s", self.url)
+            # The Content-Length above is the compressed size when the log is gzipped,
+            # which hides how much is actually parsed, so also report the decompressed
+            # size (excluding line breaks), even if parsing stops partway.
+            decompressed_size = 0
+            try:
+                for line in response.iter_lines(chunk_size=ITER_LINES_CHUNK_SIZE):
+                    decompressed_size += len(line)
+                    for builder in self.builders:
+                        try:
+                            # Using `replace` to prevent malformed unicode (which might possibly
+                            # exist in test message output) from breaking parsing of the rest of
+                            # the log.
+                            builder.parse_line(line.decode("utf-8", "replace"))
+                        except EmptyPerformanceDataError:
+                            logger.warning(
+                                "We have parsed an empty PERFHERDER_DATA for %s", self.url
+                            )
+            finally:
+                newrelic.agent.add_custom_attribute(
+                    "unstructured_log_decompressed_size", decompressed_size
+                )
 
         # gather the artifacts from all builders
         for builder in self.builders:

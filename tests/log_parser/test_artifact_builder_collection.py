@@ -92,3 +92,28 @@ def test_parse_uses_large_iter_lines_chunk(monkeypatch):
     ArtifactBuilderCollection(url).parse()
 
     assert seen == {"chunk_size": ITER_LINES_CHUNK_SIZE}
+
+
+@responses.activate
+def test_parse_reports_decompressed_size(monkeypatch):
+    """The decompressed size is reported, since Content-Length is the gzipped size."""
+    import gzip
+
+    from tests.sampledata import SampleData
+    from treeherder.log_parser import artifactbuildercollection
+
+    attributes = {}
+    monkeypatch.setattr(
+        artifactbuildercollection.newrelic.agent,
+        "add_custom_attribute",
+        lambda key, value: attributes.__setitem__(key, value),
+    )
+    filename = "win-aarch64-build.txt.gz"
+    url = add_log_response(filename)
+    with gzip.open(SampleData().get_log_path(filename)) as log_file:
+        expected = sum(len(line) for line in log_file.read().splitlines())
+
+    ArtifactBuilderCollection(url).parse()
+
+    assert attributes["unstructured_log_decompressed_size"] == expected
+    assert attributes["unstructured_log_size"] < expected
