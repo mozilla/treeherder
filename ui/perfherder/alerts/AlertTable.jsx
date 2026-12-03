@@ -32,6 +32,7 @@ import DownstreamSummary from './DownstreamSummary';
 import AlertActionPanel from './AlertActionPanel';
 import SelectAlertsDropdown from './SelectAlertsDropdown';
 import CollapsableRows from './CollapsableRows';
+import ConfirmCulpritButton from './ConfirmCulpritButton';
 
 const getStarredIds = (alerts) =>
   alerts.filter((alert) => alert.starred).map((alert) => alert.id);
@@ -396,7 +397,11 @@ export default class AlertTable extends React.Component {
                       />
                     </Form.Group>
                   </Col>
-                  <Col className="d-flex justify-content-end p-2">
+                  <Col className="d-flex justify-content-end p-2 gap-2 align-items-center">
+                    <ConfirmCulpritButton
+                      alertSummary={alertSummary}
+                      user={user}
+                    />
                     <StatusDropdown
                       alertSummary={alertSummary}
                       updateState={(state) => this.setState(state)}

@@ -501,6 +501,10 @@ COMMENTER_API_KEY = env("BUG_COMMENTER_API_KEY", default=None)
 # For performance sheriff bot
 PERF_SHERIFF_API_KEY = env("BUG_PERF_SHERIFF_API_KEY", default=None)
 
+# For the hackbot perf-confirm-culprit agent
+HACKBOT_API_URL = env("HACKBOT_API_URL", default=None)
+HACKBOT_API_KEY = env("HACKBOT_API_KEY", default=None)
+
 # Log Parsing
 MAX_ERROR_LINES = 40
 FAILURE_LINES_CUTOFF = 150

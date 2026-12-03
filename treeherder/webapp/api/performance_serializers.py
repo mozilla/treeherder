@@ -10,6 +10,7 @@ from treeherder.model.models import Job, Repository, TaskclusterMetadata
 from treeherder.perf.alerts import get_detection_methods, get_ttest_confidence_level
 from treeherder.perf.models import (
     BackfillRecord,
+    CulpritAnalysis,
     IssueTracker,
     PerformanceAlert,
     PerformanceAlertSummary,
@@ -1003,3 +1004,22 @@ class TestSuiteHealthSerializer(serializers.Serializer):
     total_alerts = serializers.IntegerField()
     total_regressions = serializers.IntegerField()
     total_untriaged = serializers.IntegerField()
+
+
+class CulpritAnalysisSerializer(serializers.ModelSerializer):
+    requested_by = serializers.SlugRelatedField(read_only=True, slug_field="username")
+
+    class Meta:
+        model = CulpritAnalysis
+        fields = [
+            "id",
+            "alert_summary_id",
+            "hackbot_run_id",
+            "status",
+            "result",
+            "requested_at",
+            "completed_at",
+            "requested_by",
+            "error_message",
+        ]
+        read_only_fields = fields

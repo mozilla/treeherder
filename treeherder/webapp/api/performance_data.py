@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 import django_filters
 import numpy as np
 import orjson
+import requests
 from cliffs_delta import cliffs_delta
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -36,6 +37,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Concat, RowNumber
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import (
     exceptions,
     filters,
@@ -57,6 +59,7 @@ from treeherder.perf import stats
 from treeherder.perf.alerts import AlertProperties, get_alert_properties
 from treeherder.perf.models import (
     BackfillRecord,
+    CulpritAnalysis,
     IssueTracker,
     OptionCollection,
     PerfCompareMwuCache,
@@ -74,6 +77,7 @@ from treeherder.webapp.api.permissions import IsStaffOrReadOnly
 
 from .exceptions import InsufficientAlertCreationData
 from .performance_serializers import (
+    CulpritAnalysisSerializer,
     IssueTrackerSerializer,
     PerfAlertSummaryTasksQueryParamSerializer,
     PerfCompareResultsQueryParamsSerializer,
@@ -674,6 +678,76 @@ class PerformanceTagViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = "id"
 
 
+def _build_performance_summary_markdown(summary: PerformanceAlertSummary) -> str:
+    lines = [
+        f"# Performance Alert Summary #{summary.id}",
+        "",
+        f"**Repository**: {summary.repository.name}",
+        f"**Framework**: {summary.framework.name}",
+        f"**Push revision**: {summary.push.revision}",
+        f"**Previous push**: {summary.prev_push.revision}",
+        "",
+        "## Regressions",
+        "",
+        "| Test | Platform | % Change | Prev | New |",
+        "|------|----------|----------|------|-----|",
+    ]
+    regressions = summary.alerts.filter(is_regression=True).select_related(
+        "series_signature", "series_signature__platform"
+    )
+    for alert in regressions:
+        sig = alert.series_signature
+        lines.append(
+            f"| {sig.suite} / {sig.test} | {sig.platform.platform} "
+            f"| {alert.amount_pct:+.1f}% | {alert.prev_value:.2f} | {alert.new_value:.2f} |"
+        )
+    markdown = "\n".join(lines)
+    # Cloud Run env var limit is 128 KB; stay well under it
+    max_bytes = 50_000
+    encoded = markdown.encode()
+    if len(encoded) > max_bytes:
+        markdown = encoded[:max_bytes].decode(errors="replace")
+    return markdown
+
+
+def _sync_culprit_analysis_from_hackbot(analysis: CulpritAnalysis) -> CulpritAnalysis:
+    hackbot_url = settings.HACKBOT_API_URL
+    hackbot_key = settings.HACKBOT_API_KEY
+    if not hackbot_url or not hackbot_key or not analysis.hackbot_run_id:
+        return analysis
+    try:
+        resp = requests.get(
+            f"{hackbot_url}/runs/{analysis.hackbot_run_id}",
+            headers={"Authorization": f"Bearer {hackbot_key}"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        run = resp.json()
+    except Exception:
+        logger.exception("Failed to fetch hackbot run %s", analysis.hackbot_run_id)
+        return analysis
+
+    hackbot_status = run.get("status")
+    completed_at = parse_datetime(run["updated_at"]) if run.get("updated_at") else None
+    if hackbot_status == "succeeded":
+        findings = run.get("summary", {}).get("findings", {})
+        analysis.status = CulpritAnalysis.COMPLETED
+        analysis.result = findings
+        analysis.completed_at = completed_at
+        analysis.save(update_fields=["status", "result", "completed_at"])
+    elif hackbot_status in ("failed", "timed_out"):
+        analysis.status = CulpritAnalysis.FAILED
+        analysis.error_message = run.get("error") or hackbot_status
+        analysis.completed_at = completed_at
+        analysis.save(update_fields=["status", "error_message", "completed_at"])
+    elif hackbot_status == "running":
+        if analysis.status != CulpritAnalysis.RUNNING:
+            analysis.status = CulpritAnalysis.RUNNING
+            analysis.save(update_fields=["status"])
+
+    return analysis
+
+
 class PerformanceAlertSummaryViewSet(viewsets.ModelViewSet):
     """ViewSet for the performance alert summary model"""
 
@@ -949,6 +1023,85 @@ class PerformanceAlertSummaryViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         instance.update_status()  # updating the PerformanceAlertSummary's status
         return super().update(request, *args, **kwargs)
+
+    @action(detail=True, methods=["get", "post"], url_path="confirm_culprit")
+    def confirm_culprit(self, request: Request, pk=None) -> Response:
+        """
+        GET  /api/performance/alertsummary/{id}/confirm_culprit/
+            Returns the current CulpritAnalysis. While pending or running,
+            lazily syncs status from hackbot-api.
+
+        POST /api/performance/alertsummary/{id}/confirm_culprit/
+            Triggers a perf-confirm-culprit hackbot run for this alert summary.
+            Re-triggering while pending or running returns the existing analysis.
+            Re-triggering a completed or failed analysis starts a fresh run.
+        """
+        summary = self.get_object()
+
+        if request.method == "GET":
+            try:
+                analysis = summary.culprit_analysis
+            except CulpritAnalysis.DoesNotExist:
+                return Response({"status": "not_started"})
+
+            if analysis.status in (CulpritAnalysis.PENDING, CulpritAnalysis.RUNNING):
+                analysis = _sync_culprit_analysis_from_hackbot(analysis)
+
+            return Response(CulpritAnalysisSerializer(analysis).data)
+
+        # POST — trigger a new run
+        hackbot_url = settings.HACKBOT_API_URL
+        hackbot_key = settings.HACKBOT_API_KEY
+        if not hackbot_url or not hackbot_key:
+            return Response(
+                {"error": "hackbot is not configured on this server"},
+                status=503,
+            )
+
+        # Prevent duplicate concurrent runs
+        try:
+            existing = summary.culprit_analysis
+            if existing.status in (CulpritAnalysis.PENDING, CulpritAnalysis.RUNNING):
+                return Response(CulpritAnalysisSerializer(existing).data, status=200)
+        except CulpritAnalysis.DoesNotExist:
+            pass
+
+        markdown = _build_performance_summary_markdown(summary)
+        payload = {
+            "revision": summary.push.revision,
+            "performance_summary_markdown": markdown,
+            "repo": summary.repository.name,
+        }
+        try:
+            resp = requests.post(
+                f"{hackbot_url}/agents/perf-confirm-culprit/runs",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {hackbot_key}",
+                    "X-On-Behalf-Of": request.user.email,
+                },
+                timeout=15,
+            )
+            resp.raise_for_status()
+            run_data = resp.json()
+        except Exception:
+            logger.exception(
+                "Failed to trigger hackbot culprit analysis for summary %s", summary.id
+            )
+            return Response({"error": "Failed to contact hackbot-api"}, status=502)
+
+        analysis, _ = CulpritAnalysis.objects.update_or_create(
+            alert_summary=summary,
+            defaults={
+                "hackbot_run_id": run_data["run_id"],
+                "status": CulpritAnalysis.PENDING,
+                "result": None,
+                "completed_at": None,
+                "requested_by": request.user,
+                "error_message": None,
+            },
+        )
+        return Response(CulpritAnalysisSerializer(analysis).data, status=202)
 
 
 class PerformanceAlertViewSet(viewsets.ModelViewSet):
