@@ -12,10 +12,8 @@ import BugJobMapModel from '../../../../ui/models/bugJobMap';
 import BugSuggestionsModel from '../../../../ui/models/bugSuggestions';
 import { getData } from '../../../../ui/helpers/http';
 import { thEvents } from '../../../../ui/helpers/constants';
-import {
-  JOB_DETAILS_CACHE_TTL_MS,
-  clearJobDetailsCache,
-} from '../../../../ui/job-view/details/jobDetailsCache';
+import { JOB_DETAILS_CACHE_TTL_MS } from '../../../../ui/job-view/details/constants';
+import { clearJobDetailsCache } from '../../../../ui/job-view/details/jobDetailsCache';
 import { clearSummaryCache } from '../../../../ui/job-view/details/useJobSummary';
 
 jest.mock('../../../../ui/models/job', () => ({
@@ -409,6 +407,14 @@ describe('useJobDetails', () => {
         'the bug suggestions',
         () => BugSuggestionsModel.get.mockRejectedValueOnce(new Error('boom')),
       ],
+      [
+        // The model resolves with the body of an error answered as JSON.
+        'the bug suggestions (the API answered an error)',
+        () =>
+          BugSuggestionsModel.get.mockResolvedValueOnce({
+            detail: 'Server error',
+          }),
+      ],
     ])(
       'loads a finished job again when %s could not be loaded',
       async (name, failOnce) => {
@@ -466,6 +472,8 @@ describe('useJobDetails', () => {
       expect(JobModel.get).not.toHaveBeenCalled();
       expect(getData).not.toHaveBeenCalled();
       expect(BugSuggestionsModel.get).not.toHaveBeenCalled();
+      // The job of the panel says what the push list says.
+      expect(result.current.selectedJobFull.failure_classification_id).toBe(4);
 
       // The entry now holds the new classification: nothing left to reload.
       await act(async () => {
@@ -479,6 +487,7 @@ describe('useJobDetails', () => {
       await waitPastDebounce();
 
       expect(result.current.classifications).toEqual([{ id: 7 }]);
+      expect(result.current.selectedJobFull.failure_classification_id).toBe(4);
       expect(JobClassificationModel.getList).not.toHaveBeenCalled();
     });
 

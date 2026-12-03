@@ -304,5 +304,26 @@ describe('TabsPanel summary tab', () => {
         'true',
       );
     });
+
+    it.each([
+      ['served from the cache', false],
+      ['loaded again', true],
+    ])(
+      'opens a job selected again on its default tab, not on the tab picked the last time (%s)',
+      (name, loadsAgain) => {
+        const { rerender } = render(tabsPanel(loadedProps()));
+        fireEvent.click(screen.getByRole('tab', { name: 'Annotations' }));
+
+        // Another job, which has no Performance tab.
+        const otherJob = { ...successJob, id: 2 };
+        rerender(tabsPanel({ ...loadedProps(otherJob), perfJobDetail: [] }));
+        if (loadsAgain) rerender(tabsPanel(loadingProps()));
+        rerender(tabsPanel(loadedProps()));
+
+        expect(
+          screen.getByRole('tab', { name: 'Performance' }),
+        ).toHaveAttribute('aria-selected', 'true');
+      },
+    );
   });
 });

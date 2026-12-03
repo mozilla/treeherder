@@ -297,12 +297,11 @@ const loadPanel = async ({
  */
 const loadBugSuggestions = (jobId, signal) =>
   BugSuggestionsModel.get(jobId, signal).then(
-    result => ({
-      bugSuggestions: prepareBugSuggestions(
-        Array.isArray(result) ? result : [],
-      ),
-      complete: true,
-    }),
+    // An error answered as JSON resolves with its body rather than rejecting.
+    result =>
+      Array.isArray(result)
+        ? { bugSuggestions: prepareBugSuggestions(result), complete: true }
+        : { bugSuggestions: [], complete: false },
     error =>
       error.name === 'AbortError'
         ? null
@@ -355,14 +354,28 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
 
   const applyClassifications = useCallback(
     (jobKey, { classifications, bugs }, failureClassificationId) => {
+      // The job is loaded once: when the push list says it was classified
+      // since, the job of the panel is brought in line with it.
+      const update = panel => ({
+        ...panel,
+        classifications,
+        bugs,
+        job:
+          failureClassificationId == null
+            ? panel.job
+            : {
+                ...panel.job,
+                failure_classification_id: failureClassificationId,
+              },
+      });
       setLoaded(prev =>
         prev.key === jobKey && prev.panel
-          ? { ...prev, panel: { ...prev.panel, classifications, bugs } }
+          ? { ...prev, panel: update(prev.panel) }
           : prev,
       );
       updateCachedJobDetails(jobKey, entry => ({
         ...entry,
-        panel: { ...entry.panel, classifications, bugs },
+        panel: update(entry.panel),
         failureClassificationId:
           failureClassificationId ?? entry.failureClassificationId,
       }));

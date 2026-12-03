@@ -131,8 +131,13 @@ const TabsPanel = ({
     // tab they chose for this job while it was loading. The tabs before it
     // keep their index, so the choice still points at the same tab.
     const keepPickedTab = selectedJob?.id === pickedTabJobId && showPerf;
-    if (selectedJob && !keepPickedTab) {
-      setTabIndex(getDefaultTabIndex(selectedJob.resultStatus, { showPerf }));
+    if (!keepPickedTab) {
+      // The choice is dropped with it: it holds while the job stays selected,
+      // not for the next time the job is opened.
+      setPickedTabJobId(null);
+      if (selectedJob) {
+        setTabIndex(getDefaultTabIndex(selectedJob.resultStatus, { showPerf }));
+      }
     }
   }
 

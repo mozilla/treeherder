@@ -1109,4 +1109,41 @@ describe('SummaryTab filing from the classic section', () => {
       onSaveClassification,
     );
   });
+
+  test('keeps an open filer, and what was typed in it, while the summary loads again', () => {
+    const tab = props => (
+      <MemoryRouter>
+        <SummaryTab
+          selectedJob={selectedJob}
+          jobLogUrls={[]}
+          jobDetails={[]}
+          addBug={() => {}}
+          pinJob={() => {}}
+          currentRepo={currentRepo}
+          bugSuggestions={classicSuggestions()}
+          {...props}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(tab());
+    fireEvent.click(
+      screen.getByTitle('File an internal issue for this failure'),
+    );
+    const filer = screen.getByRole('button', { name: 'Submit internal issue' });
+
+    // The job went from running to completed: its summary is fetched again.
+    rerender(tab({ summaryLoading: true }));
+
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    // The same node, not a filer mounted anew with empty fields.
+    expect(
+      screen.getByRole('button', { name: 'Submit internal issue' }),
+    ).toBe(filer);
+
+    rerender(tab());
+
+    expect(
+      screen.getByRole('button', { name: 'Submit internal issue' }),
+    ).toBe(filer);
+  });
 });

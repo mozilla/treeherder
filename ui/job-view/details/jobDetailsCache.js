@@ -1,3 +1,8 @@
+import {
+  JOB_DETAILS_CACHE_TTL_MS,
+  MAX_JOB_DETAILS_CACHE_ENTRIES,
+} from './constants';
+
 // Details panel data of the jobs opened in this session, keyed by repository
 // and job id (see jobDetailsCacheKey). A retrigger or a retry is another job
 // id, so it never reads the previous run's entry.
@@ -12,9 +17,6 @@
 // At module scope like the summary cache of useJobSummary: the data has to
 // outlive the selection of another job.
 const jobDetailsCache = new Map();
-
-export const MAX_JOB_DETAILS_CACHE_ENTRIES = 50;
-export const JOB_DETAILS_CACHE_TTL_MS = 15 * 60 * 1000;
 
 export const jobDetailsCacheKey = (repoName, jobId) => `${repoName}:${jobId}`;
 

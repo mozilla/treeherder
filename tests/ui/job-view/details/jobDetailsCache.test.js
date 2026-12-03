@@ -1,6 +1,8 @@
 import {
   JOB_DETAILS_CACHE_TTL_MS,
   MAX_JOB_DETAILS_CACHE_ENTRIES,
+} from '../../../../ui/job-view/details/constants';
+import {
   clearJobDetailsCache,
   getCachedJobDetails,
   jobDetailsCacheKey,
