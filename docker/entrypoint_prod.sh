@@ -1,5 +1,15 @@
 #!/bin/bash
 
+# Log parser children are replaced after a set number of tasks, or after any task that
+# left the child's peak resident memory above the limit (in KiB; Celery checks it once
+# the task has finished, so it doesn't stop a single huge log). Without this a child keeps
+# the high-water mark of the biggest log it ever parsed for the life of the pod. Both can
+# be tuned per deployment through the environment.
+LOG_PARSER_RECYCLE_OPTS=(
+    "--max-tasks-per-child=${LOG_PARSER_MAX_TASKS_PER_CHILD:-1000}"
+    "--max-memory-per-child=${LOG_PARSER_MAX_MEMORY_PER_CHILD_KB:-300000}"
+)
+
 # The `release` process type specifies the command to run during deployment, and is where
 # we run DB migrations and other tasks that are 'release' rather than 'build' specific:
 if [ "$1" == "release" ]; then
@@ -39,19 +49,19 @@ elif [ "$1" == "worker_store_pulse_data" ]; then
 # Handles the log parsing tasks scheduled by `worker_store_pulse_data` as part of job ingestion.
 elif [ "$1" == "worker_log_parser" ]; then
     export REMAP_SIGTERM=SIGQUIT
-    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser --concurrency=7
+    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser --concurrency=7 "${LOG_PARSER_RECYCLE_OPTS[@]}"
 elif [ "$1" == "worker_log_parser_fail_raw_sheriffed" ]; then
     export REMAP_SIGTERM=SIGQUIT
-    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_raw_sheriffed --concurrency=1
+    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_raw_sheriffed --concurrency=1 "${LOG_PARSER_RECYCLE_OPTS[@]}"
 elif [ "$1" == "worker_log_parser_fail_raw_unsheriffed" ]; then
     export REMAP_SIGTERM=SIGQUIT
-    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_raw_unsheriffed --concurrency=1
+    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_raw_unsheriffed --concurrency=1 "${LOG_PARSER_RECYCLE_OPTS[@]}"
 elif [ "$1" == "worker_log_parser_fail_json_sheriffed" ]; then
     export REMAP_SIGTERM=SIGQUIT
-    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_json_sheriffed --concurrency=7
+    exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_json_sheriffed --concurrency=7 "${LOG_PARSER_RECYCLE_OPTS[@]}"
 # elif [ "$1" == "worker_log_parser_fail_json_unsheriffed" ]; then
 #     export REMAP_SIGTERM=SIGQUIT
-#     newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_json_unsheriffed --concurrency=7
+#     newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q log_parser_fail_json_unsheriffed --concurrency=7 "${LOG_PARSER_RECYCLE_OPTS[@]}"
 elif [ "$1" == "worker_perf_ingest" ]; then
     export REMAP_SIGTERM=SIGQUIT
     exec newrelic-admin run-program celery -A treeherder worker --without-gossip --without-mingle --without-heartbeat -Q perf_ingest --concurrency=7
