@@ -50,6 +50,9 @@ def fetch_log(job_log):
     try:
         first = next(log_iter)
     except StopIteration:
+        # Nothing to store. Mark it parsed so it isn't left pending forever.
+        logger.info("Errorsummary log %s has no usable records", job_log.url)
+        job_log.update_status(JobLog.PARSED)
         return
 
     return _prepend(first, log_iter)
@@ -125,28 +128,71 @@ def _iter_raw_lines(response):
 
 
 def _iter_json_lines(response, url=None):
-    """Yield one parsed JSON object per non-blank line of a streamed response,
-    closing the connection when the consumer stops iterating."""
-    with response:
-        for raw_line in _iter_raw_lines(response):
-            if isinstance(raw_line, _OversizedLine):
-                record = _salvage_oversized_line(raw_line)
-                logger.warning(
-                    "Errorsummary line of %d bytes in %s is over the %d byte limit; %s",
-                    raw_line.size,
-                    url,
-                    MAX_ERRORSUMMARY_LINE_BYTES,
-                    "stored a truncated record" if record else "skipped it",
-                )
-                if record:
+    """Yield one record per usable non-blank line of a streamed response,
+    closing the connection when the consumer stops iterating.
+
+    A line that isn't valid JSON, or a record that can't be stored (see
+    ``_is_usable_record``), is skipped rather than raised: one bad line used to
+    lose the whole log, since ``ValueError`` isn't retried and the log was left
+    pending. Skipped records don't count toward ``FAILURE_LINES_CUTOFF``.
+    """
+    skipped = 0
+    try:
+        with response:
+            for raw_line in _iter_raw_lines(response):
+                if isinstance(raw_line, _OversizedLine):
+                    record = _salvage_oversized_line(raw_line)
+                    usable = _is_usable_record(record)
+                    logger.warning(
+                        "Errorsummary line of %d bytes in %s is over the %d byte limit; %s",
+                        raw_line.size,
+                        url,
+                        MAX_ERRORSUMMARY_LINE_BYTES,
+                        "stored a truncated record" if usable else "skipped it",
+                    )
+                    if usable:
+                        yield record
+                    continue
+                # Decode per line (rather than using ``response.text``) so unicode line
+                # separators inside a JSON string are not treated as record boundaries,
+                # and so malformed bytes cannot break the rest of the log.
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line:
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    record = None
+                if _is_usable_record(record):
                     yield record
-                continue
-            # Decode per line (rather than using ``response.text``) so unicode line
-            # separators inside a JSON string are not treated as record boundaries,
-            # and so malformed bytes cannot break the rest of the log.
-            line = raw_line.decode("utf-8", "replace").strip()
-            if line:
-                yield json.loads(line)
+                else:
+                    skipped += 1
+    finally:
+        # Runs when the log is exhausted and when the consumer stops early.
+        if skipped:
+            newrelic.agent.add_custom_attribute("errorsummary_skipped_records", skipped)
+            logger.warning(
+                "Skipped %d unusable errorsummary record%s in %s",
+                skipped,
+                "" if skipped == 1 else "s",
+                url,
+            )
+
+
+def _is_usable_record(record):
+    """Whether ``record`` has what ``create`` needs to store it: an ``action``;
+    an integer ``line`` for a failure line; a ``group`` path for a group result.
+    Records with an action that isn't stored are passed on, since ``create``
+    reports those itself."""
+    if not isinstance(record, dict) or not isinstance(record.get("action"), str):
+        return False
+    action = record["action"]
+    if action == "group_result":
+        return isinstance(record.get("group"), str)
+    if action in FailureLine.ACTION_LIST:
+        line = record.get("line")
+        return isinstance(line, int) and not isinstance(line, bool)
+    return True
 
 
 _JSON_STRING = r'"(?:[^"\\]|\\.)*"'
