@@ -628,7 +628,8 @@ def test_store_error_summary_blank_lines_and_unicode_line_separator(
 
 
 def test_store_error_summary_empty_body(activate_responses, test_repository, test_job):
-    """An empty errorsummary log stores nothing and leaves the log pending."""
+    """An empty errorsummary log stores nothing and is marked parsed, rather
+    than being left pending forever."""
     log_url = "http://my-log.mozilla.org"
     responses.add(responses.GET, log_url, body="", status=200)
     log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
@@ -636,7 +637,78 @@ def test_store_error_summary_empty_body(activate_responses, test_repository, tes
     assert store_failure_lines(log_obj) is None
     assert FailureLine.objects.count() == 0
     log_obj.refresh_from_db()
-    assert log_obj.status == JobLog.PENDING
+    assert log_obj.status == JobLog.PARSED
+
+
+def _add_errorsummary(lines):
+    log_url = "http://my-log.mozilla.org"
+    responses.add(responses.GET, log_url, body="\n".join(lines) + "\n", status=200)
+    return log_url
+
+
+@pytest.mark.parametrize(
+    "bad_line",
+    [
+        pytest.param('{"action": "log", "line": 2, "message": "cut off', id="truncated-json"),
+        pytest.param("<html>not json</html>", id="not-json"),
+        pytest.param("[1, 2, 3]", id="not-an-object"),
+        pytest.param('{"line": 2, "message": "no action"}', id="no-action"),
+        pytest.param('{"action": "log", "message": "no line"}', id="no-line"),
+        pytest.param('{"action": "log", "line": "2"}', id="line-not-int"),
+        pytest.param('{"action": "group_result", "status": "OK"}', id="group-without-group"),
+    ],
+)
+def test_store_error_summary_skips_unusable_records(
+    activate_responses, test_repository, test_job, caplog, bad_line
+):
+    """An unusable record is skipped and counted, and the rest of the log is
+    still stored. It used to raise a non-retryable error that lost the whole log
+    and left it pending."""
+    good = {"action": "log", "line": 1, "level": "ERROR", "message": "kept"}
+    also_good = {"action": "log", "line": 3, "level": "ERROR", "message": "also kept"}
+    log_url = _add_errorsummary([json.dumps(good), bad_line, json.dumps(also_good)])
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    store_failure_lines(log_obj)
+
+    assert sorted(FailureLine.objects.values_list("line", flat=True)) == [1, 3]
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.PARSED
+    assert "Skipped 1 unusable errorsummary record" in caplog.text
+
+
+def test_store_error_summary_with_only_unusable_records(
+    activate_responses, test_repository, test_job, caplog
+):
+    log_url = _add_errorsummary(["not json", '{"no": "action"}'])
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    store_failure_lines(log_obj)
+
+    assert FailureLine.objects.count() == 0
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.PARSED
+    assert "Skipped 2 unusable errorsummary records" in caplog.text
+
+
+def test_unusable_records_do_not_count_toward_the_cutoff(
+    activate_responses, test_repository, test_job, monkeypatch
+):
+    monkeypatch.setattr(settings, "FAILURE_LINES_CUTOFF", 2)
+    records = [
+        json.dumps({"action": "log", "line": n, "level": "ERROR", "message": "m"})
+        for n in range(1, 4)
+    ]
+    log_url = _add_errorsummary(["bad", "bad", *records])
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    store_failure_lines(log_obj)
+
+    assert sorted(FailureLine.objects.values_list("line", "action")) == [
+        (1, "log"),
+        (2, "log"),
+        (3, "truncated"),
+    ]
 
 
 def _store_mochitest_errorsummary(test_job):
