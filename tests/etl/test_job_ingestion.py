@@ -5,6 +5,7 @@ from django.db import IntegrityError, connection
 
 from tests import test_utils
 from tests.sample_data_generator import job_data
+from treeherder.etl import jobs as etl_jobs
 from treeherder.etl.jobs import _remove_existing_jobs, store_job_data
 from treeherder.etl.push import store_push_data
 from treeherder.model.models import Job, JobLog, TaskclusterMetadata
@@ -411,6 +412,60 @@ def test_unscheduled_to_completed_direct(
     job = Job.objects.get(guid=job_guid)
     assert job.state == "completed"
     assert job.result == "exception"
+
+
+@pytest.mark.parametrize(
+    ("stale_state", "newer_state", "newer_result"),
+    [
+        ("running", "completed", "success"),
+        ("pending", "running", "unknown"),
+    ],
+)
+def test_stale_message_does_not_overwrite_newer_state_when_interleaved(
+    monkeypatch,
+    test_repository,
+    failure_classifications,
+    sample_data,
+    sample_push,
+    mock_log_parser,
+    stale_state,
+    newer_state,
+    newer_result,
+):
+    """A task that finishes within milliseconds of starting sends its pulse
+    messages almost together, and separate workers can store them at the same
+    time. If the newer message is stored after the stale one passed the state
+    check but before it wrote the job, the stale one must not set the job back."""
+    store_push_data(test_repository, sample_push)
+    job_datum = copy.deepcopy(sample_data.job_data[0])
+    job_datum["revision"] = sample_push[0]["revision"]
+    job_datum["job"]["logs"] = []
+    job_datum["job"]["state"] = "unscheduled"
+    job_datum["job"]["result"] = "unknown"
+    store_job_data(test_repository, [job_datum])
+
+    newer_datum = copy.deepcopy(job_datum)
+    newer_datum["job"]["state"] = newer_state
+    newer_datum["job"]["result"] = newer_result
+    stale_datum = copy.deepcopy(job_datum)
+    stale_datum["job"]["state"] = stale_state
+
+    real_remove_existing_jobs = etl_jobs._remove_existing_jobs
+    handled_newer = []
+
+    def other_worker_stores_newer_message(data):
+        remaining = real_remove_existing_jobs(data)
+        if not handled_newer:
+            handled_newer.append(True)
+            store_job_data(test_repository, [newer_datum])
+        return remaining
+
+    monkeypatch.setattr(etl_jobs, "_remove_existing_jobs", other_worker_stores_newer_message)
+    store_job_data(test_repository, [stale_datum])
+
+    job = Job.objects.get(guid=job_datum["job"]["job_guid"])
+    assert job.state == newer_state
+    assert job.result == newer_result
 
 
 def test_unscheduled_ingestion_idempotent(
