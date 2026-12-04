@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { Fragment, useState, useCallback, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -13,6 +13,7 @@ import {
   matchBugSuggestions,
   computeSummaryDivergence,
   findNewFailureLines,
+  groupFailureLines,
   listTestsByOutcome,
   withLineBugSuggestions,
   withWorkerLines,
@@ -28,6 +29,7 @@ import InternalIssueFiler from '../../../../shared/InternalIssueFiler';
 import ListItem from '../../../../shared/tabs/failureSummary/ListItem';
 import SuggestionsListItem from '../../../../shared/tabs/failureSummary/SuggestionsListItem';
 
+import FoldedLines from './FoldedLines';
 import NewFailuresMessage from './NewFailuresMessage';
 import SummaryItem from './SummaryItem';
 import TestOutcomeList from './TestOutcomeList';
@@ -42,6 +44,7 @@ const OUTCOME_LISTS = [
     label: 'known intermittent',
     title: 'Known intermittent tests',
   },
+  { outcome: 'notFinished', label: 'not finished', title: 'Tests not finished' },
 ];
 
 // A count of the summary line. With tests behind it, it is the button that
@@ -136,6 +139,19 @@ const SummaryTab = ({
     currentRepo.name,
   );
 
+  // A test keeps its first lines in sight, a harness error what names it, and
+  // the rest folds under a row that shows it (see groupFailureLines). The line flagged "NEW", which the
+  // banner points at, is never one of the folded ones. Opening a fold is the
+  // job's choice, the next job starts with them all folded.
+  const newLineIndex = newSummaryFailures.firstIndex;
+  const lineGroups = useMemo(
+    () => groupFailureLines(suggestions, { newIndex: newLineIndex }),
+    [suggestions, newLineIndex],
+  );
+  const [foldChoice, setFoldChoice] = useState({ jobId: null, open: {} });
+  const foldChoices =
+    foldChoice.jobId === selectedJob.id ? foldChoice.open : {};
+
   // The classic failure summary is shown whenever the API returned lines.
   // Anything narrower hides data the reader can no longer reach elsewhere:
   // this tab replaced the Failure Summary tab, and a job can have bug
@@ -165,9 +181,9 @@ const SummaryTab = ({
   const classicOpen =
     !classicFoldable || (showClassic ?? classicOnlyCount > 0);
 
-  // The tests behind the "skipped" and "known intermittent" counts, listed
-  // on a click on the count, one list at a time. The choice is the job's: the
-  // next one starts with both folded.
+  // The tests behind the "skipped", "known intermittent" and "not finished"
+  // counts, listed on a click on the count, one list at a time. The choice is
+  // the job's: the next one starts with them all folded.
   const outcomeLists = useMemo(() => listTestsByOutcome(summary), [summary]);
   const [outcomeChoice, setOutcomeChoice] = useState({
     jobId: null,
@@ -297,6 +313,13 @@ const SummaryTab = ({
               {outcomeCount(OUTCOME_LISTS[1])}
             </>
           )}
+          {/* Tests the harness stopped before it could finish them. */}
+          {summary.counts.notFinished > 0 && (
+            <>
+              {', '}
+              {outcomeCount(OUTCOME_LISTS[2])}
+            </>
+          )}
           {otherFailures > 0 && (
             <>
               {', '}
@@ -359,9 +382,13 @@ const SummaryTab = ({
         {!summaryLoading && !summaryError && suggestions.length === 0 && (
           <ListItem
             text={
-              summary
+              // A run something cut short has no failure of its own to show:
+              // saying so keeps it from reading as a clean one.
+              (summary?.interrupted &&
+                'No failures found in the summary: the harness stopped before the run finished.') ||
+              (summary
                 ? 'No failures found in the summary.'
-                : 'No summary artifact for this job.'
+                : 'No summary artifact for this job.')
             }
           />
         )}
@@ -370,19 +397,46 @@ const SummaryTab = ({
             <NewFailuresMessage count={newSummaryFailures.count} />
           </li>
         )}
-        {suggestions.map((suggestion, index) => (
-          <SummaryItem
-            key={`${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
-            suggestion={suggestion}
-            showNewButton={index === newSummaryFailures.firstIndex}
-            toggleBugFiler={fileBug}
-            toggleInternalIssueFiler={fileInternalIssue}
-            selectedJob={selectedJob}
-            jobDetails={jobDetails}
-            currentRepo={currentRepo}
-            addBug={addBug}
-          />
-        ))}
+        {lineGroups.map(({ visible, hidden }) => {
+          const firstIndex = visible[0].index;
+          const foldOpen = foldChoices[firstIndex] === true;
+          const summaryItem = ({ suggestion, index }) => (
+            <SummaryItem
+              key={`${selectedJob.id}-${index}`}
+              suggestion={suggestion}
+              showNewButton={index === newSummaryFailures.firstIndex}
+              toggleBugFiler={fileBug}
+              toggleInternalIssueFiler={fileInternalIssue}
+              selectedJob={selectedJob}
+              jobDetails={jobDetails}
+              currentRepo={currentRepo}
+              addBug={addBug}
+            />
+          );
+
+          return (
+            <Fragment key={`${selectedJob.id}-${firstIndex}`}>
+              {visible.map(summaryItem)}
+              {hidden.length > 0 && (
+                <FoldedLines
+                  id={`summary-folded-lines-${firstIndex}`}
+                  label={`${hidden.length} more lines for this ${
+                    visible[0].suggestion.testLine ? 'test' : 'error'
+                  }`}
+                  open={foldOpen}
+                  onToggle={() =>
+                    setFoldChoice({
+                      jobId: selectedJob.id,
+                      open: { ...foldChoices, [firstIndex]: !foldOpen },
+                    })
+                  }
+                >
+                  {hidden.map(summaryItem)}
+                </FoldedLines>
+              )}
+            </Fragment>
+          );
+        })}
         {hasClassicLines && (
           <li className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}>
             {classicFoldable && (

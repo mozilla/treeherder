@@ -1056,3 +1056,299 @@ describe('SummaryTab filing from the classic section', () => {
     );
   });
 });
+
+describe('SummaryTab tests the harness never finished', () => {
+  afterEach(cleanup);
+
+  // A suite that never ends: the harness stopped while running one test, and
+  // before the retry it owed another.
+  const cutJsonl = [
+    '{"action":"suite_start","time":0,"name":"xpcshell"}',
+    '{"action":"test_start","time":1,"group":"a/xpcshell.toml","test":"a/test_ran.js"}',
+    '{"action":"test_end","time":2,"group":"a/xpcshell.toml","test":"a/test_ran.js","status":"PASS"}',
+    '{"action":"test_start","time":3,"group":"a/xpcshell.toml","test":"a/test_retry.js"}',
+    '{"action":"test_end","time":4,"group":"a/xpcshell.toml","test":"a/test_retry.js","status":"FAIL","message":"Test failed or timed out, will retry","will_retry":true}',
+    '{"action":"test_start","time":5,"group":"a/xpcshell.toml","test":"a/test_running.js"}',
+  ].join('\n');
+
+  const workerLine = (search, lineNumber) => ({
+    search,
+    path_end: null,
+    line_number: lineNumber,
+    bugs: { open_recent: [], all_others: [] },
+  });
+
+  const notFinishedCount = () =>
+    screen.getByRole('button', { name: '2 not finished' });
+
+  test('counts them apart from the passed and the failed tests', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+
+    expect(screen.getByText('1 passed')).toBeInTheDocument();
+    expect(screen.getByText('0 failed')).toBeInTheDocument();
+    expect(notFinishedCount()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('shows no such count for a run that finished', () => {
+    renderWith({ summary: buildTestSummary(summaryJsonl) });
+
+    expect(screen.queryByText(/not finished/)).toBeNull();
+  });
+
+  test('lists them with what the harness still owed each', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+    fireEvent.click(notFinishedCount());
+
+    const list = screen.getByRole('region', { name: 'Tests not finished (2)' });
+    expect(list).toHaveTextContent('a/test_retry.js — awaiting retry after FAIL');
+    expect(list).toHaveTextContent(
+      'a/test_running.js — running when the harness stopped',
+    );
+    expect(list).not.toHaveTextContent('a/test_ran.js');
+  });
+
+  test('shows only the lines of the worker for a task it aborted', () => {
+    renderSummaryTab(
+      prepareBugSuggestions([
+        workerLine('[taskcluster:error] Aborting task...', 43388),
+        workerLine(
+          '[taskcluster:error] task aborted - max run time exceeded',
+          43432,
+        ),
+      ]),
+      cutJsonl,
+    );
+
+    expect(screen.queryByText(/Test started but never finished/)).toBeNull();
+    expect(screen.queryByText(/will retry/)).toBeNull();
+    expect(screen.getAllByText(/Aborting task/)).toHaveLength(1);
+    expect(screen.getAllByText(/max run time exceeded/)).toHaveLength(1);
+    expect(
+      screen.getAllByTitle('Go to this line in the log viewer'),
+    ).toHaveLength(2);
+  });
+
+  test('says the harness stopped when the summary has no line for it', () => {
+    renderWith({ summary: buildTestSummary(cutJsonl) });
+
+    expect(
+      screen.getByText(
+        'No failures found in the summary: the harness stopped before the run finished.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No failures found in the summary.')).toBeNull();
+  });
+});
+
+describe('SummaryTab long tests folded', () => {
+  afterEach(cleanup);
+
+  const longTest = '/wpt/long.html';
+  // A web-platform-test whose subtests each fail with a line of their own.
+  const subtestsJsonl = count =>
+    [
+      { action: 'test_start', time: 0, test: longTest },
+      ...Array.from({ length: count }, (_, index) => ({
+        action: 'test_status',
+        time: index + 1,
+        test: longTest,
+        subtest: `subtest ${index + 1}`,
+        status: 'FAIL',
+        expected: 'PASS',
+        message: `reason ${index + 1}`,
+      })),
+      { action: 'test_end', time: count + 1, test: longTest, status: 'OK' },
+    ]
+      .map(record => JSON.stringify(record))
+      .join('\n');
+  const lineOf = number =>
+    `TEST-UNEXPECTED-FAIL | ${longTest} | subtest ${number} - reason ${number}`;
+  const shownLine = number => screen.queryByText(new RegExp(`reason ${number}$`));
+  const foldToggle = () =>
+    screen.getByRole('button', { name: '5 more lines for this test' });
+
+  test('shows the first three lines of a test and folds the rest', () => {
+    renderWith({ summary: buildTestSummary(subtestsJsonl(8)) });
+
+    [1, 2, 3].forEach(number => expect(shownLine(number)).toBeInTheDocument());
+    [4, 5, 6, 7, 8].forEach(number => expect(shownLine(number)).toBeNull());
+    expect(foldToggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('shows the folded lines on a click', () => {
+    renderWith({ summary: buildTestSummary(subtestsJsonl(8)) });
+    fireEvent.click(foldToggle());
+
+    expect(foldToggle()).toHaveAttribute('aria-expanded', 'true');
+    [4, 5, 6, 7, 8].forEach(number =>
+      expect(shownLine(number)).toBeInTheDocument(),
+    );
+    // Under the toggle that shows them.
+    const folded = document.getElementById(
+      foldToggle().getAttribute('aria-controls'),
+    );
+    expect(folded).toContainElement(shownLine(4));
+    expect(folded).not.toContainElement(shownLine(3));
+  });
+
+  test('folds them again on a second click', () => {
+    renderWith({ summary: buildTestSummary(subtestsJsonl(8)) });
+    fireEvent.click(foldToggle());
+    fireEvent.click(foldToggle());
+
+    expect(foldToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(shownLine(4)).toBeNull();
+    expect(shownLine(3)).toBeInTheDocument();
+  });
+
+  test('shows a test whole when a fold would hide a single line', () => {
+    renderWith({ summary: buildTestSummary(subtestsJsonl(4)) });
+
+    [1, 2, 3, 4].forEach(number =>
+      expect(shownLine(number)).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole('button', { name: /more lines for this test/ }),
+    ).toBeNull();
+  });
+
+  describe('with a line flagged new past the first three', () => {
+    const newLineToggle = () =>
+      screen.getByRole('button', { name: '4 more lines for this test' });
+    const renderWithNewLine = () =>
+      renderWith({
+        summary: buildTestSummary(subtestsJsonl(10)),
+        bugSuggestions: prepareBugSuggestions([
+          {
+            search: lineOf(6),
+            path_end: longTest,
+            failure_new_in_rev: true,
+            bugs: { open_recent: [], all_others: [] },
+          },
+        ]),
+      });
+
+    test('shows the test down to that line and starts folded', () => {
+      renderWithNewLine();
+
+      expect(newLineToggle()).toHaveAttribute('aria-expanded', 'false');
+      [1, 2, 3, 4, 5, 6].forEach(number =>
+        expect(shownLine(number)).toBeInTheDocument(),
+      );
+      expect(screen.getByText('NEW')).toBeInTheDocument();
+      [7, 8, 9, 10].forEach(number => expect(shownLine(number)).toBeNull());
+    });
+
+    test('keeps that line out of the fold once open', () => {
+      renderWithNewLine();
+      fireEvent.click(newLineToggle());
+
+      const folded = document.getElementById(
+        newLineToggle().getAttribute('aria-controls'),
+      );
+      expect(folded).toContainElement(shownLine(7));
+      expect(folded).not.toContainElement(shownLine(6));
+    });
+
+    test('shows that line before the fold', () => {
+      renderWithNewLine();
+
+      const newLine = shownLine(6);
+      expect(
+        newLine.compareDocumentPosition(newLineToggle()) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
+
+  describe('with a long error of the harness', () => {
+    const traceback = [
+      'Traceback (most recent call last):',
+      ...Array.from({ length: 8 }, (_, index) => `  File "run.py", line ${index}`),
+      'PermissionError: [WinError 5] Access is denied',
+    ];
+    const errorToggle = () =>
+      screen.getByRole('button', { name: '8 more lines for this error' });
+    const renderWithError = () =>
+      renderWith({
+        summary: buildTestSummary(
+          JSON.stringify({
+            action: 'log',
+            time: 1,
+            level: 'ERROR',
+            message: traceback.join('\n'),
+          }),
+        ),
+      });
+
+    test('shows its first line and its exception, and folds the frames', () => {
+      renderWithError();
+
+      expect(
+        screen.getByText('Traceback (most recent call last):'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/PermissionError: \[WinError 5\] Access is denied/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/File "run.py", line 3/)).toBeNull();
+      expect(errorToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    test('shows the frames on a click', () => {
+      renderWithError();
+      fireEvent.click(errorToggle());
+
+      const folded = document.getElementById(
+        errorToggle().getAttribute('aria-controls'),
+      );
+      expect(folded).toContainElement(
+        screen.getByText(/File "run.py", line 3/),
+      );
+      expect(folded).not.toContainElement(
+        screen.getByText(/PermissionError: \[WinError 5\] Access is denied/),
+      );
+    });
+  });
+
+  test('files a bug from a line that was folded', () => {
+    const pinJob = jest.fn();
+    renderWith({ summary: buildTestSummary(subtestsJsonl(8)), pinJob });
+    fireEvent.click(foldToggle());
+
+    const foldedLine = shownLine(8).closest('li');
+    fireEvent.click(
+      foldedLine.querySelector(
+        'button[title="File an internal issue for this failure"]',
+      ),
+    );
+
+    expect(pinJob).toHaveBeenCalledWith(selectedJob);
+    expect(
+      screen.getByRole('button', { name: 'Submit internal issue' }),
+    ).toBeInTheDocument();
+  });
+
+  test('starts folded again on another job', () => {
+    const tab = job => (
+      <MemoryRouter>
+        <SummaryTab
+          summary={buildTestSummary(subtestsJsonl(8))}
+          selectedJob={job}
+          jobLogUrls={[]}
+          jobDetails={[]}
+          addBug={() => {}}
+          pinJob={() => {}}
+          currentRepo={currentRepo}
+          bugSuggestions={[]}
+          bugSuggestionsLoading={false}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(tab(selectedJob));
+    fireEvent.click(foldToggle());
+    rerender(tab({ ...selectedJob, id: 2 }));
+
+    expect(foldToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(shownLine(4)).toBeNull();
+  });
+});

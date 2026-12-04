@@ -17,6 +17,8 @@ import {
   INCOMPLETE_STATUS,
   HARNESS_STATUS,
   listTestsByOutcome,
+  groupFailureLines,
+  MAX_TEST_LINES,
 } from '../../../ui/helpers/testSummary';
 import { thBugSuggestionLimit } from '../../../ui/helpers/constants';
 
@@ -3569,6 +3571,7 @@ describe('listTestsByOutcome', () => {
     expect(listTestsByOutcome(summary)).toEqual({
       skipped: [],
       knownIntermittent: [],
+      notFinished: [],
     });
   });
 
@@ -3599,6 +3602,579 @@ describe('listTestsByOutcome', () => {
     expect(listTestsByOutcome(null)).toEqual({
       skipped: [],
       knownIntermittent: [],
+      notFinished: [],
     });
+  });
+});
+
+describe('runs the harness never finished', () => {
+  const findTest = (summary, groupName, testName) =>
+    summary.groups
+      .find(group => group.name === groupName)
+      .tests.find(each => each.name === testName);
+  const GROUP = 'toolkit/components/extensions/test/xpcshell/xpcshell.toml';
+  const suiteStart = (name = 'xpcshell') => ({
+    action: 'suite_start',
+    time: 0,
+    name,
+  });
+  const suiteEnd = { action: 'suite_end', time: 99 };
+  const start = (test, time = 1) => ({
+    action: 'test_start',
+    time,
+    test,
+    group: GROUP,
+  });
+  const end = (test, extra, time = 2) => ({
+    action: 'test_end',
+    time,
+    test,
+    group: GROUP,
+    ...extra,
+  });
+  // The end xpcshell logs for a test that timed out in the parallel phase: it
+  // expects the timeout, so mozlog omits `expected`, and nothing flags the
+  // retry.
+  const timedOut = test => ({
+    action: 'test_end',
+    time: 2,
+    test,
+    status: 'TIMEOUT',
+    message: 'Test timed out',
+  });
+  const willRetry = test =>
+    end(test, {
+      status: 'FAIL',
+      message: 'Test failed or timed out, will retry',
+      will_retry: true,
+    });
+
+  test('does not fail the test running when the harness stopped', () => {
+    // The worker aborted the task (max run time): the suite never ended.
+    const summary = buildTestSummary([
+      suiteStart('mochitest-browser'),
+      start('test_done.js'),
+      end('test_done.js', { status: 'PASS' }),
+      start('test_running.js', 3),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_running.js');
+    expect(test.notFinished).toBe('interrupted');
+    expect(test.success).toBe(true);
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.interrupted).toBe(true);
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      passed: 1,
+      failed: 0,
+      notFinished: 1,
+    });
+    expect(summary.realFailCounts).toEqual({});
+  });
+
+  test('still fails a test that never ended in a suite that did', () => {
+    const summary = buildTestSummary([
+      suiteStart('mochitest-media'),
+      start('test_lost.html'),
+      suiteEnd,
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_lost.html');
+    expect(test.notFinished).toBeUndefined();
+    expect(test.success).toBe(false);
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['TEST-UNEXPECTED-CRASH | test_lost.html | Test started but never finished'],
+    );
+    expect(summary.interrupted).toBe(false);
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      failed: 1,
+      notFinished: 0,
+    });
+  });
+
+  test('still fails a test that never ended when the artifact has no suite records', () => {
+    const summary = buildTestSummary([start('test_lost.html')]);
+
+    expect(findTest(summary, GROUP, 'test_lost.html').success).toBe(false);
+    expect(summary.interrupted).toBe(false);
+    expect(summary.counts).toMatchObject({ failed: 1, notFinished: 0 });
+  });
+
+  test('does not pass a test whose flagged retry never ran', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_retry.js');
+    expect(test.notFinished).toBe('awaitingRetry');
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      passed: 0,
+      failed: 0,
+      notFinished: 1,
+    });
+  });
+
+  test('takes the timeout xpcshell expects for a retry that never ran, in a suite that never ended', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_slow.js');
+    expect(test.notFinished).toBe('awaitingRetry');
+    expect(summary.counts).toMatchObject({
+      total: 1,
+      passed: 0,
+      failed: 0,
+      notFinished: 1,
+    });
+  });
+
+  test('leaves an expected timeout alone in a suite that ended', () => {
+    const summary = buildTestSummary([
+      suiteStart('web-platform-tests'),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      suiteEnd,
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
+    expect(summary.counts).toMatchObject({ passed: 1, notFinished: 0 });
+  });
+
+  test('takes the result of the retry when it ran', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_slow.js', 10),
+      end('test_slow.js', { status: 'PASS' }, 11),
+      start('test_retry.js', 12),
+      end(
+        'test_retry.js',
+        { status: 'FAIL', expected: 'PASS', message: 'boom' },
+        13,
+      ),
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['TEST-UNEXPECTED-FAIL | test_retry.js | boom'],
+    );
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      passed: 1,
+      failed: 1,
+      notFinished: 0,
+    });
+  });
+
+  test('does not fail a retry the harness was running when it stopped', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_retry.js', 10),
+    ]);
+
+    const test = findTest(summary, GROUP, 'test_retry.js');
+    expect(test.notFinished).toBe('interrupted');
+    expect(test.retried).toBe(true);
+    expect(buildFailureSuggestions(summary)).toEqual([]);
+    expect(summary.counts).toMatchObject({ total: 1, notFinished: 1 });
+  });
+
+  test('goes by the suite of each test when only a later suite was cut', () => {
+    const summary = buildTestSummary([
+      suiteStart('xpcshell-selftest'),
+      start('test_lost.js'),
+      suiteEnd,
+      suiteStart(),
+      start('test_running.js'),
+    ]);
+
+    expect(findTest(summary, GROUP, 'test_lost.js').notFinished).toBeUndefined();
+    expect(findTest(summary, GROUP, 'test_lost.js').success).toBe(false);
+    expect(findTest(summary, GROUP, 'test_running.js').notFinished).toBe(
+      'interrupted',
+    );
+    expect(summary.interrupted).toBe(true);
+    expect(summary.counts).toMatchObject({
+      total: 2,
+      failed: 1,
+      notFinished: 1,
+    });
+  });
+
+  test('keeps the harness error that stopped the run as the failure lines', () => {
+    // xpcshell could not launch its processes: every test started in the
+    // parallel phase was left open, and the harness died on the first retry.
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_a.js'),
+      start('test_b.js'),
+      start('test_c.js'),
+      timedOut('test_c.js'),
+      {
+        action: 'error_line',
+        time: 5,
+        level: 'ERROR',
+        message: 'PermissionError: [WinError 5] Access is denied',
+      },
+    ]);
+
+    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+      ['PermissionError: [WinError 5] Access is denied'],
+    );
+    expect(summary.counts).toMatchObject({
+      total: 3,
+      passed: 0,
+      failed: 0,
+      notFinished: 3,
+    });
+    expect(summary.otherFailures).toBe(1);
+  });
+
+  test('lists the tests not finished with what cut each of them off', () => {
+    const summary = buildTestSummary([
+      suiteStart(),
+      start('test_slow.js'),
+      timedOut('test_slow.js'),
+      start('test_retry.js'),
+      willRetry('test_retry.js'),
+      start('test_running.js'),
+    ]);
+
+    expect(listTestsByOutcome(summary).notFinished).toEqual([
+      {
+        name: GROUP,
+        tests: [
+          { name: 'test_slow.js', details: ['awaiting retry after TIMEOUT'] },
+          { name: 'test_retry.js', details: ['awaiting retry after FAIL'] },
+          {
+            name: 'test_running.js',
+            details: ['running when the harness stopped'],
+          },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('groupFailureLines', () => {
+  // A web-platform-test whose subtests each fail with a line of their own.
+  const subtestRecords = (test, count) => [
+    { action: 'test_start', time: 0, test },
+    ...Array.from({ length: count }, (_, index) => ({
+      action: 'test_status',
+      time: index + 1,
+      test,
+      subtest: `subtest ${index + 1}`,
+      status: 'FAIL',
+      expected: 'PASS',
+      message: `reason ${index + 1}`,
+    })),
+    { action: 'test_end', time: count + 1, test, status: 'OK' },
+  ];
+  const linesOf = records => buildFailureSuggestions(buildTestSummary(records));
+  // The lines each group shows and folds.
+  const sizesOf = groups =>
+    groups.map(({ visible, hidden }) => [visible.length, hidden.length]);
+
+  test('keeps three lines of a test', () => {
+    expect(MAX_TEST_LINES).toBe(3);
+  });
+
+  test('makes one group per test, in the order of the lines', () => {
+    const lines = linesOf([
+      ...subtestRecords('/a/first.html', 2),
+      ...subtestRecords('/a/second.html', 3),
+    ]);
+    const groups = groupFailureLines(lines);
+
+    expect(sizesOf(groups)).toEqual([
+      [2, 0],
+      [3, 0],
+    ]);
+    expect(groups[0].visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(0, 2),
+    );
+    expect(groups[1].visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(2),
+    );
+  });
+
+  test('gives each line its place in the list', () => {
+    const groups = groupFailureLines(
+      linesOf([
+        ...subtestRecords('/a/first.html', 2),
+        ...subtestRecords('/a/long.html', 8),
+      ]),
+    );
+
+    expect(groups[0].visible.map(({ index }) => index)).toEqual([0, 1]);
+    expect(groups[1].visible.map(({ index }) => index)).toEqual([2, 3, 4]);
+    expect(groups[1].hidden.map(({ index }) => index)).toEqual([
+      5, 6, 7, 8, 9,
+    ]);
+  });
+
+  test('folds the lines of a test past its first three', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 5));
+    const [group] = groupFailureLines(lines);
+
+    expect(group.visible.map(({ suggestion }) => suggestion)).toEqual(
+      lines.slice(0, 3),
+    );
+    expect(group.hidden.map(({ suggestion }) => suggestion.search)).toEqual([
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 4 - reason 4',
+      'TEST-UNEXPECTED-FAIL | /a/long.html | subtest 5 - reason 5',
+    ]);
+  });
+
+  test('shows a test whole when a fold would hide a single line', () => {
+    expect(
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/three.html', 3)))),
+    ).toEqual([[3, 0]]);
+    expect(
+      sizesOf(groupFailureLines(linesOf(subtestRecords('/a/four.html', 4)))),
+    ).toEqual([[4, 0]]);
+  });
+
+  test('takes the number of lines to keep', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 4));
+
+    expect(sizesOf(groupFailureLines(lines, { limit: 1 }))).toEqual([[1, 3]]);
+    expect(sizesOf(groupFailureLines(lines, { limit: 2 }))).toEqual([[2, 2]]);
+  });
+
+  test('never folds a line with bug suggestions', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 10));
+    lines[3].bugs.open_recent.push({ id: 1, summary: 'an open bug' });
+    lines[5].bugs.all_others.push({ id: 2, summary: 'a resolved bug' });
+    const [group] = groupFailureLines(lines);
+
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([6, 7, 8, 9]);
+  });
+
+  test('never folds the line flagged new', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 8));
+    const [group] = groupFailureLines(lines, { newIndex: 4 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([5, 6, 7]);
+  });
+
+  // A line read without the ones before it is misread: "Test timed out" says
+  // little when the lines that explain it are folded above it.
+  test('never folds a line that comes before one it shows', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 10));
+    const [group] = groupFailureLines(lines, { newIndex: 6 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+    expect(group.hidden.map(({ index }) => index)).toEqual([7, 8, 9]);
+  });
+
+  test('shows a test whole when the lines kept leave a single one to fold', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 8));
+    const [group] = groupFailureLines(lines, { newIndex: 6 });
+
+    expect(group.visible.map(({ index }) => index)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7,
+    ]);
+    expect(group.hidden).toEqual([]);
+  });
+
+  describe('for an error of the harness', () => {
+    // The lines of a harness error: a `log` record with this message.
+    const errorLines = message =>
+      linesOf([
+        { action: 'log', time: 1, level: 'ERROR', message: message.join('\n') },
+      ]);
+    // The frames of a traceback, indented under its first line.
+    const frames = (count, indent = '') =>
+      Array.from({ length: count }, (_, index) => [
+        `${indent}  File "run.py", line ${index}, in run`,
+        `${indent}    self.run_test()`,
+      ]).flat();
+    const textsOf = lines => lines.map(({ suggestion }) => suggestion.search);
+
+    test('keeps the first line and the exception of a traceback', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'Traceback (most recent call last):',
+          ...frames(4),
+          'PermissionError: [WinError 5] Access is denied',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'Traceback (most recent call last):',
+        'PermissionError: [WinError 5] Access is denied',
+      ]);
+      expect(textsOf(group.hidden)).toEqual(frames(4));
+    });
+
+    test('folds what follows the exception too', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          '  Failure: Traceback (most recent call last):',
+          ...frames(2),
+          'AssertionError: True != False : Tests should have passed, log:',
+          '========',
+          'SUITE-START | Running 1 tests',
+          '    appname: firefox',
+          'SUITE-END | took 51s',
+          '========',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        '  Failure: Traceback (most recent call last):',
+        'AssertionError: True != False : Tests should have passed, log:',
+      ]);
+      expect(group.hidden).toHaveLength(9);
+    });
+
+    test('finds the exception of a traceback that is indented as a whole', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'The harness failed:',
+          '    Traceback (most recent call last):',
+          ...frames(3, '    '),
+          '    ValueError: no such profile',
+          '    while starting the browser',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'The harness failed:',
+        '    ValueError: no such profile',
+      ]);
+      expect(group.hidden).toHaveLength(8);
+    });
+
+    test('keeps the exception of each traceback of a chain', () => {
+      const [group] = groupFailureLines(
+        errorLines([
+          'Traceback (most recent call last):',
+          ...frames(2),
+          'KeyError: 1',
+          'During handling of the above exception, another exception occurred:',
+          'Traceback (most recent call last):',
+          ...frames(2),
+          'RuntimeError: no runner for this test',
+        ]),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'Traceback (most recent call last):',
+        'KeyError: 1',
+        'RuntimeError: no runner for this test',
+      ]);
+      expect(group.hidden).toHaveLength(10);
+    });
+
+    test('keeps the first three lines of a long error that is no traceback', () => {
+      const [group] = groupFailureLines(
+        errorLines(
+          Array.from({ length: 6 }, (_, index) => `line ${index + 1} of it`),
+        ),
+      );
+
+      expect(textsOf(group.visible)).toEqual([
+        'line 1 of it',
+        'line 2 of it',
+        'line 3 of it',
+      ]);
+      expect(group.hidden).toHaveLength(3);
+    });
+
+    test('shows a traceback whole when a fold would hide a single line', () => {
+      const lines = errorLines([
+        'Traceback (most recent call last):',
+        '  File "run.py", line 1, in <module>',
+        'ValueError: no such profile',
+      ]);
+
+      expect(sizesOf(groupFailureLines(lines))).toEqual([[3, 0]]);
+    });
+
+    test('never folds the line of a traceback that is flagged new', () => {
+      const lines = errorLines([
+        'Traceback (most recent call last):',
+        ...frames(3),
+        'ValueError: no such profile',
+      ]);
+      const [group] = groupFailureLines(lines, { newIndex: 2 });
+
+      expect(group.visible.map(({ index }) => index)).toEqual([0, 2, 7]);
+      expect(group.hidden.map(({ index }) => index)).toEqual([1, 3, 4, 5, 6]);
+    });
+  });
+
+  test('rules a test by its first lines, whatever they say', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 6));
+    lines[1].search = 'Traceback (most recent call last):';
+    lines[2].search = '  File "run.py", line 1, in run';
+    lines[4].search = 'ValueError: no such profile';
+
+    expect(
+      groupFailureLines(lines)[0].visible.map(({ index }) => index),
+    ).toEqual([0, 1, 2]);
+  });
+
+  test('keeps the lines of the worker out of the test before them', () => {
+    const workerLine = search => ({
+      search,
+      path_end: null,
+      line_number: 10,
+      bugs: { open_recent: [], all_others: [] },
+    });
+    const lines = withWorkerLines(linesOf(subtestRecords('/a/long.html', 7)), [
+      workerLine('[taskcluster:error] Aborting task...'),
+      workerLine('[taskcluster:error] Task timeout after 3600 seconds.'),
+    ]);
+
+    expect(sizesOf(groupFailureLines(lines))).toEqual([
+      [3, 4],
+      [1, 0],
+      [1, 0],
+    ]);
+  });
+
+  test('folds a test still when its lines were completed with bugs', () => {
+    const lines = linesOf(subtestRecords('/a/long.html', 7));
+    const completed = withLineBugSuggestions(
+      matchBugSuggestions(lines, []),
+      new Map([
+        [
+          lines[0].search,
+          {
+            counter: 2,
+            failure_new_in_rev: false,
+            bugs: { open_recent: [], all_others: [] },
+          },
+        ],
+      ]),
+    );
+
+    expect(sizesOf(groupFailureLines(completed))).toEqual([[3, 4]]);
+  });
+
+  test('gives no group for no line', () => {
+    expect(groupFailureLines([])).toEqual([]);
+    expect(groupFailureLines(null)).toEqual([]);
   });
 });
