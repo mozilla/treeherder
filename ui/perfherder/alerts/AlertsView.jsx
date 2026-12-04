@@ -17,7 +17,7 @@ import {
   resolutionMap,
   severityOptions,
   summaryStatusMap,
-  untriagedStatuses,
+  unresolvedStatuses,
   endpoints,
   notSupportedAlertFiltersMessage,
 } from '../perf-helpers/constants';
@@ -85,12 +85,12 @@ function AlertsView({
   const getDefaultStatus = (params) => {
     const status = convertParams(params, 'status')
       ? getStatus(parseInt(params.status, 10))
-      : getStatus(summaryStatusMap.untriaged);
+      : getStatus(summaryStatusMap.new);
     const hasResolution = Object.values(resolutionMap).includes(
       params.resolution,
     );
-    // untriaged summaries have no resolution, so this pair would always be empty
-    return hasResolution && untriagedStatuses.includes(status)
+    // unresolved summaries have no resolution, so this would always be empty
+    return hasResolution && unresolvedStatuses.includes(status)
       ? 'all statuses'
       : status;
   };
@@ -256,16 +256,6 @@ function AlertsView({
       if (listMode) {
         if (filterText) {
           params.filter_text = filterText;
-        }
-        if (status === 'all regressions') {
-          delete params.status;
-          params.hide_improvements = true;
-        } else if (status === 'untriaged regressions') {
-          delete params.status;
-          params.untriaged_regressions = true;
-        } else if (status === 'untriaged improvements') {
-          delete params.status;
-          params.untriaged_improvements = true;
         }
         if (bugResolution !== 'all bug resolutions') {
           params.bug_resolution = bugResolutionMap[bugResolution];

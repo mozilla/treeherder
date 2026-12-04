@@ -102,12 +102,9 @@ const useValidation = ({
         errors = findParam(param, value, frameworksRef.current, errors);
       }
       if (param === 'status' && value) {
-        errors = findParam(
-          param,
-          parseInt(value, 10),
-          Object.values(summaryStatusMap),
-          errors,
-        );
+        if (!Object.values(summaryStatusMap).includes(parseInt(value, 10))) {
+          errors.push(buildErrorMessage(param, value));
+        }
       }
     }
 

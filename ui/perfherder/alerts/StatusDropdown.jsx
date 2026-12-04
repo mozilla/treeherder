@@ -10,6 +10,7 @@ import {
   getFilledBugSummary,
   getFrameworkName,
   getStatus,
+  getSummaryStatus,
   updateAlertSummary,
 } from '../perf-helpers/helpers';
 import { create, getData } from '../../helpers/http';
@@ -24,8 +25,8 @@ import {
 } from '../../helpers/url';
 import {
   alertStatusMap,
+  backedOutTag,
   severeAlertSeverities,
-  summaryStatusMap,
 } from '../perf-helpers/constants';
 import DropdownMenuItems from '../../shared/DropdownMenuItems';
 import BrowsertimeAlertsExtraData from '../../models/browsertimeAlertsExtraData';
@@ -520,15 +521,6 @@ export default class StatusDropdown extends React.Component {
     updateState({ alertSummary: data });
   };
 
-  isResolved = (alertStatus) =>
-    alertStatus === 'backedout' ||
-    alertStatus === 'fixed' ||
-    alertStatus === 'wontfix';
-
-  isValidStatus = (alertStatus, status) =>
-    alertStatus === 'investigating' ||
-    (alertStatus !== status && this.isResolved(alertStatus));
-
   render() {
     const {
       alertSummary,
@@ -548,6 +540,10 @@ export default class StatusDropdown extends React.Component {
     } = this.state;
 
     const alertStatus = getStatus(alertSummary.status);
+    // resolving is undone by the next update if an alert is still untriaged
+    const hasUntriagedAlerts = alertSummary.alerts?.some(
+      (alert) => alert.status === alertStatusMap.untriaged,
+    );
     const alertSummaryActiveTags = alertSummary.performance_tags || [];
 
     const COPY_OPTIONS = [
@@ -673,7 +669,7 @@ export default class StatusDropdown extends React.Component {
         />
         <Dropdown as="span" className="status-drop-down-container">
           <Dropdown.Toggle className="btn-xs" variant="secondary">
-            {getStatus(alertSummary.status)}
+            {getSummaryStatus(alertSummary)}
           </Dropdown.Toggle>
           <Dropdown.Menu className="overflow-auto dropdown-menu-height">
             {COPY_OPTIONS.map(({ label, isReply }) => (
@@ -737,55 +733,43 @@ export default class StatusDropdown extends React.Component {
                 >
                   {!alertSummary.notes ? 'Add notes' : 'Edit notes'}
                 </Dropdown.Item>
-                {this.isResolved(alertStatus) && (
+                {alertStatus === 'resolved' && (
                   <Dropdown.Item
                     as="a"
                     onClick={() =>
-                      this.changeAlertSummary({
-                        status: summaryStatusMap.investigating,
-                      })
+                      this.changeAlertSummary({ resolution: null })
                     }
                   >
                     Re-open
                   </Dropdown.Item>
                 )}
-                {this.isValidStatus(alertStatus, 'wontfix') && (
-                  <Dropdown.Item
-                    as="a"
-                    onClick={() =>
-                      this.changeAlertSummary({
-                        status: summaryStatusMap.wontfix,
-                      })
-                    }
-                  >
-                    Mark as won&apos;t fix
-                  </Dropdown.Item>
-                )}
-
-                {this.isValidStatus(alertStatus, 'backedout') && (
-                  <Dropdown.Item
-                    as="a"
-                    onClick={() =>
-                      this.changeAlertSummary({
-                        status: summaryStatusMap.backedout,
-                      })
-                    }
-                  >
-                    Mark as backed out
-                  </Dropdown.Item>
-                )}
-
-                {this.isValidStatus(alertStatus, 'fixed') && (
-                  <Dropdown.Item
-                    as="a"
-                    onClick={() =>
-                      this.changeAlertSummary({
-                        status: summaryStatusMap.fixed,
-                      })
-                    }
-                  >
-                    Mark as fixed
-                  </Dropdown.Item>
+                {alertStatus !== 'resolved' && !hasUntriagedAlerts && (
+                  <React.Fragment>
+                    <Dropdown.Item
+                      as="a"
+                      onClick={() =>
+                        this.changeAlertSummary({ resolution: 'valid' })
+                      }
+                    >
+                      Resolve as valid
+                    </Dropdown.Item>
+                    <Dropdown.Item
+                      as="a"
+                      onClick={() =>
+                        this.changeAlertSummary({
+                          resolution: 'valid',
+                          performance_tags: [
+                            ...new Set([
+                              ...alertSummaryActiveTags,
+                              backedOutTag,
+                            ]),
+                          ],
+                        })
+                      }
+                    >
+                      Resolve as backed out
+                    </Dropdown.Item>
+                  </React.Fragment>
                 )}
 
                 <Dropdown.Item

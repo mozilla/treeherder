@@ -5,8 +5,7 @@ import { faClock } from '@fortawesome/free-regular-svg-icons';
 import { faCheck } from '@fortawesome/free-solid-svg-icons';
 
 import SimpleTooltip from '../../shared/SimpleTooltip';
-import { getStatus } from '../perf-helpers/helpers';
-import { countdownClasses } from '../perf-helpers/constants';
+import { alertStatusMap, countdownClasses } from '../perf-helpers/constants';
 import {
   alertIsLinkedToBug,
   alertIsTriaged,
@@ -83,7 +82,9 @@ export default class AlertStatusCountdown extends React.Component {
   render() {
     const { alertSummary } = this.props;
 
-    const alertStatus = getStatus(alertSummary.status);
+    const hasUntriagedAlerts = alertSummary.alerts?.some(
+      (alert) => alert.status === alertStatusMap.untriaged,
+    );
     const countdown = this.getDueDateCountdownsStatus();
     let countdownClass;
     let showTriageCountdown;
@@ -112,7 +113,7 @@ export default class AlertStatusCountdown extends React.Component {
     }
 
     const showCountdown =
-      alertStatus === 'untriaged' && this.showCountdownToTriageIcon;
+      hasUntriagedAlerts && this.showCountdownToTriageIcon;
 
     return (
       <React.Fragment>

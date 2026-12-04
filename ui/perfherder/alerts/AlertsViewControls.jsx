@@ -5,10 +5,11 @@ import FilterControls from '../../shared/FilterControls';
 import {
   bugResolutionMap,
   changeTypeOptions,
+  relatedAndInvalidResolutions,
   resolutionMap,
   severityOptions,
   summaryStatusMap,
-  untriagedStatuses,
+  unresolvedStatuses,
 } from '../perf-helpers/constants';
 import PaginationGroup from '../shared/Pagination';
 import { sortData } from '../perf-helpers/sort';
@@ -22,8 +23,8 @@ export default class AlertsViewControls extends React.Component {
     const { filters } = this.props;
 
     this.state = {
-      disableHideDownstream: ['invalid', 'reassigned', 'downstream', 'infra'].includes(
-        filters.status,
+      disableHideDownstream: relatedAndInvalidResolutions.includes(
+        filters.resolution,
       ),
       lastClickedGraphAlertId: null,
     };
@@ -49,25 +50,21 @@ export default class AlertsViewControls extends React.Component {
   };
 
   updateStatus = (status) => {
-    const { setFiltersState } = this.props;
+    const { setFiltersState, filters } = this.props;
 
-    const isInvalidStatus = [
-      'invalid',
-      'reassigned',
-      'downstream',
-      'infra',
-      'all statuses',
-    ].includes(status);
+    // unresolved summaries have no resolution to filter by
+    const resolution = unresolvedStatuses.includes(status)
+      ? 'all resolutions'
+      : filters.resolution;
+    const hidesResolution = relatedAndInvalidResolutions.includes(resolution);
 
-    this.setState({
-      disableHideDownstream:
-        status === 'all statuses' ? false : isInvalidStatus,
+    // resolved summaries are narrowed by the resolution filter instead
+    this.setState({ disableHideDownstream: hidesResolution });
+    setFiltersState({
+      status,
+      resolution,
+      hideDownstream: !['all statuses', 'resolved'].includes(status),
     });
-    const filterUpdates = { status, hideDownstream: !isInvalidStatus };
-    if (untriagedStatuses.includes(status)) {
-      filterUpdates.resolution = 'all resolutions';
-    }
-    setFiltersState(filterUpdates);
   };
 
   updateBugResolution = (bugResolution) => {
@@ -77,15 +74,20 @@ export default class AlertsViewControls extends React.Component {
   updateResolution = (resolution) => {
     const { setFiltersState, filters } = this.props;
 
+    const hidesResolution = relatedAndInvalidResolutions.includes(resolution);
+    this.setState({ disableHideDownstream: hidesResolution });
+
     if (
       resolution === 'all resolutions' ||
-      !untriagedStatuses.includes(filters.status)
+      !unresolvedStatuses.includes(filters.status)
     ) {
-      setFiltersState({ resolution });
+      setFiltersState({
+        resolution,
+        ...(hidesResolution && { hideDownstream: false }),
+      });
       return;
     }
 
-    this.setState({ disableHideDownstream: false });
     setFiltersState({
       resolution,
       status: 'all statuses',
