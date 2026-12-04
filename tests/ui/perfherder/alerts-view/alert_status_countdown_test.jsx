@@ -476,3 +476,32 @@ test('Triage to countdown shows nothing when the website is accessed during the 
   const dueDateContainer = await waitFor(() => getByTestId('status-countdown'));
   expect(dueDateContainer.childNodes).toHaveLength(0);
 });
+
+test('Countdown stays visible for an assigned summary that still has untriaged alerts', async () => {
+  // current day is set to Monday
+  Date.now = jest.fn(() => Date.parse('2022-02-07T11:41:31.419156'));
+
+  const { getByTestId } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    status: 1,
+  });
+
+  await waitFor(() => getByTestId('triage-clock-icon'));
+});
+
+test('Countdown is hidden once all the alerts of the summary are triaged', async () => {
+  // current day is set to Monday
+  Date.now = jest.fn(() => Date.parse('2022-02-07T11:41:31.419156'));
+
+  const { getByTestId } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    status: 0,
+    alerts: testAlertSummaries[0].alerts.map((alert) => ({
+      ...alert,
+      status: 4,
+    })),
+  });
+
+  const dueDateContainer = await waitFor(() => getByTestId('status-countdown'));
+  expect(dueDateContainer.childNodes).toHaveLength(0);
+});

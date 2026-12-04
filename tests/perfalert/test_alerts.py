@@ -129,7 +129,7 @@ def test_detect_alerts_in_series(
         1.0,
         True,
         PerformanceAlert.UNTRIAGED,
-        PerformanceAlertSummary.UNTRIAGED,
+        PerformanceAlertSummary.NEW,
         None,
         "OK",
     )
@@ -147,7 +147,7 @@ def test_detect_alerts_in_series(
         1.0,
         True,
         PerformanceAlert.UNTRIAGED,
-        PerformanceAlertSummary.UNTRIAGED,
+        PerformanceAlertSummary.NEW,
         None,
         "OK",
     )
@@ -174,7 +174,7 @@ def test_detect_alerts_in_series(
         2.0,
         True,
         PerformanceAlert.UNTRIAGED,
-        PerformanceAlertSummary.UNTRIAGED,
+        PerformanceAlertSummary.NEW,
         None,
         "OK",
     )
@@ -233,7 +233,7 @@ def test_detect_alerts_in_series_with_retriggers(
         0.875,
         True,
         PerformanceAlert.UNTRIAGED,
-        PerformanceAlertSummary.UNTRIAGED,
+        PerformanceAlertSummary.NEW,
         None,
         "N/A",
     )

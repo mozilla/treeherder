@@ -428,7 +428,26 @@ class PerformanceAlertSummarySerializer(serializers.ModelSerializer):
     severity = serializers.ReadOnlyField()
     monitored_alerts = serializers.BooleanField(required=False)
 
+    def validate_status(self, status):
+        if status == PerformanceAlertSummary.RESOLVED:
+            raise serializers.ValidationError("Set a resolution to resolve an alert summary.")
+        return status
+
     def validate(self, data):
+        if data.get("resolution") and "status" in data:
+            raise serializers.ValidationError(
+                "A resolved alert summary can't be set as new or assigned."
+            )
+
+        # the status is recomputed from the alerts, which would undo this resolution
+        if (
+            data.get("resolution")
+            and self.instance.alerts.filter(status=PerformanceAlert.UNTRIAGED).exists()
+        ):
+            raise serializers.ValidationError(
+                "Triage all alerts before resolving the alert summary."
+            )
+
         if "push" in data and "prev_push" not in data:
             push = data["push"]
             data["prev_push"] = (
@@ -460,7 +479,31 @@ class PerformanceAlertSummarySerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         instance.timestamp_first_triage()
+        self._update_status(instance, validated_data)
         return super().update(instance, validated_data)
+
+    @staticmethod
+    def _update_status(instance, validated_data):
+        if "status" in validated_data:
+            # an explicit new/assigned reopens the summary
+            validated_data.setdefault("resolution", None)
+            return
+
+        resolution_changed = "resolution" in validated_data
+        assignee_changed = (
+            "assignee" in validated_data and validated_data["assignee"] != instance.assignee
+        )
+        if not (resolution_changed or assignee_changed):
+            return
+
+        resolution = validated_data.get("resolution", instance.resolution)
+        assignee = validated_data.get("assignee", instance.assignee)
+        if resolution:
+            validated_data["status"] = PerformanceAlertSummary.RESOLVED
+        elif assignee:
+            validated_data["status"] = PerformanceAlertSummary.ASSIGNED
+        else:
+            validated_data["status"] = PerformanceAlertSummary.NEW
 
     def get_assignee_email(self, performance_alert_summary):
         return getattr(performance_alert_summary.assignee, "email", None)
@@ -502,6 +545,7 @@ class PerformanceAlertSummarySerializer(serializers.ModelSerializer):
             "status",
             "bug_number",
             "bug_resolution",
+            "resolution",
             "bug_due_date",
             "bug_updated",
             "severity",

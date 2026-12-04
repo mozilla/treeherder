@@ -312,18 +312,12 @@ def test_reassign_different_framework(
 
 
 @pytest.mark.parametrize(
-    "status, use_related_summary, expected_summary_status",
+    "status, use_related_summary, expected_resolution",
     [
-        pytest.param(
-            PerformanceAlert.REASSIGNED, True, PerformanceAlertSummary.REASSIGNED, id="reassigned"
-        ),
-        pytest.param(
-            PerformanceAlert.INVALID, False, PerformanceAlertSummary.INVALID, id="invalid"
-        ),
-        pytest.param(PerformanceAlert.INFRA, False, PerformanceAlertSummary.INFRA, id="infra"),
-        pytest.param(
-            PerformanceAlert.DOWNSTREAM, True, PerformanceAlertSummary.DOWNSTREAM, id="downstream"
-        ),
+        pytest.param(PerformanceAlert.REASSIGNED, True, "reassigned", id="reassigned"),
+        pytest.param(PerformanceAlert.INVALID, False, "invalid", id="invalid"),
+        pytest.param(PerformanceAlert.INFRA, False, "infra", id="infra"),
+        pytest.param(PerformanceAlert.DOWNSTREAM, True, "downstream", id="downstream"),
     ],
 )
 def test_alerts_bulk_update(
@@ -340,7 +334,7 @@ def test_alerts_bulk_update(
     test_sheriff,
     status,
     use_related_summary,
-    expected_summary_status,
+    expected_resolution,
 ):
     related_summary_id = test_perf_alert_summary_2.id if use_related_summary else None
     alert_ids = [test_perf_alert.id, second_perf_alert.id]
@@ -365,10 +359,12 @@ def test_alerts_bulk_update(
         assert alert.first_triaged is not None
 
     test_perf_alert_summary.refresh_from_db()
-    assert test_perf_alert_summary.status == expected_summary_status
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == expected_resolution
     if use_related_summary:
         test_perf_alert_summary_2.refresh_from_db()
-        assert test_perf_alert_summary_2.status == expected_summary_status
+        assert test_perf_alert_summary_2.status == PerformanceAlertSummary.RESOLVED
+        assert test_perf_alert_summary_2.resolution == expected_resolution
         assert test_perf_alert_summary_2.first_triaged is not None
 
     reset = {
@@ -383,8 +379,8 @@ def test_alerts_bulk_update(
     ).exists()
     test_perf_alert_summary.refresh_from_db()
     test_perf_alert_summary_2.refresh_from_db()
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.UNTRIAGED
-    assert test_perf_alert_summary_2.status == PerformanceAlertSummary.UNTRIAGED
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+    assert test_perf_alert_summary_2.status == PerformanceAlertSummary.NEW
 
 
 def test_alerts_bulk_update_rejects_incompatible_summary(

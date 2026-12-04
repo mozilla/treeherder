@@ -17,20 +17,21 @@ def test_summary_modification(
     (s, a) = (test_perf_alert_summary, test_perf_alert)
 
     assert s.bug_number is None
-    assert s.status == PerformanceAlertSummary.UNTRIAGED
+    assert s.status == PerformanceAlertSummary.NEW
 
-    # acknowledge alert, make sure summary status is updated
+    # acknowledging a regression alone doesn't resolve the summary or assign it
     a.status = PerformanceAlert.ACKNOWLEDGED
     a.save()
     s = PerformanceAlertSummary.objects.get(id=1)
-    assert s.status == PerformanceAlertSummary.INVESTIGATING
+    assert s.status == PerformanceAlertSummary.NEW
+    assert s.resolution is None
 
     # reset alert to untriaged, likewise make sure summary status
     # gets updated
     a.status = PerformanceAlert.UNTRIAGED
     a.save()
     s = PerformanceAlertSummary.objects.get(id=1)
-    assert s.status == PerformanceAlertSummary.UNTRIAGED
+    assert s.status == PerformanceAlertSummary.NEW
 
 
 def test_summary_status(
@@ -72,7 +73,8 @@ def test_summary_status(
     )
 
     s = PerformanceAlertSummary.objects.get(id=1)
-    assert s.status == PerformanceAlertSummary.IMPROVEMENT
+    assert s.status == PerformanceAlertSummary.RESOLVED
+    assert s.resolution == "valid"
 
 
 def test_reassigning_regression(
@@ -103,10 +105,10 @@ def test_reassigning_regression(
         status=PerformanceAlert.UNTRIAGED,
     )
 
-    assert s.status == PerformanceAlertSummary.UNTRIAGED
+    assert s.status == PerformanceAlertSummary.NEW
 
     # reassigning a regression that was in the first summary
-    # to the second summary should leave the status as UNTRIAGED
+    # to the second summary should leave the status as NEW
     reassigned_alert = create_perf_alert(
         summary=s,
         series_signature=signature1,
@@ -115,7 +117,7 @@ def test_reassigning_regression(
         status=PerformanceAlert.REASSIGNED,
     )
 
-    assert s.status == PerformanceAlertSummary.UNTRIAGED
+    assert s.status == PerformanceAlertSummary.NEW
 
     # acknowledging only the untriaged improvement alert, mimicking the UI behaviour
     # the regression alert will keep it's status of REASSIGNED
@@ -123,10 +125,10 @@ def test_reassigning_regression(
     untriaged_improvement_alert.save()
     assert reassigned_alert.status == PerformanceAlert.REASSIGNED
 
-    # Status of the summary with only improvements should automatically
-    # have a status of IMPROVEMENT
+    # A summary with only improvements should automatically be resolved as valid
     s = PerformanceAlertSummary.objects.get(id=1)
-    assert s.status == PerformanceAlertSummary.IMPROVEMENT
+    assert s.status == PerformanceAlertSummary.RESOLVED
+    assert s.resolution == "valid"
 
 
 def test_improvement_summary_status_after_reassigning_regression(
@@ -156,7 +158,8 @@ def test_improvement_summary_status_after_reassigning_regression(
         status=PerformanceAlert.ACKNOWLEDGED,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.IMPROVEMENT
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "valid"
 
     create_perf_alert(
         summary=test_perf_alert_summary_2,
@@ -168,7 +171,8 @@ def test_improvement_summary_status_after_reassigning_regression(
 
     improvement_alert = PerformanceAlert.objects.get(id=alert.id)
     assert improvement_alert.status == PerformanceAlert.UNTRIAGED
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.UNTRIAGED
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+    assert test_perf_alert_summary.resolution is None
 
 
 def test_alert_modification(
@@ -216,9 +220,9 @@ def test_alert_modification(
     assert p.status == PerformanceAlert.UNTRIAGED
 
 
-def test_summary_status_untriaged_with_zero_alerts(test_perf_alert_summary):
+def test_summary_status_new_with_zero_alerts(test_perf_alert_summary):
     status = test_perf_alert_summary.autodetermine_status()
-    assert status == PerformanceAlertSummary.UNTRIAGED
+    assert status == PerformanceAlertSummary.NEW
 
 
 def test_summary_status_invalid_with_only_invalid_alerts(
@@ -231,7 +235,8 @@ def test_summary_status_invalid_with_only_invalid_alerts(
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.INVALID
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "invalid"
 
 
 def test_summary_status_infra_with_only_infra_alerts(test_perf_alert_summary, test_perf_signature):
@@ -242,7 +247,8 @@ def test_summary_status_infra_with_only_infra_alerts(test_perf_alert_summary, te
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.INFRA
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "infra"
 
 
 def test_summary_status_invalid_with_mixed_invalid_and_infra_alerts(
@@ -274,13 +280,15 @@ def test_summary_status_invalid_with_mixed_invalid_and_infra_alerts(
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.INVALID
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "invalid"
 
 
 def test_summary_status_preserves_terminal_states_on_acknowledgement(
     test_perf_alert_summary, test_perf_signature
 ):
-    test_perf_alert_summary.status = PerformanceAlertSummary.FIXED
+    test_perf_alert_summary.status = PerformanceAlertSummary.RESOLVED
+    test_perf_alert_summary.resolution = "valid"
     test_perf_alert_summary.save()
 
     create_perf_alert(
@@ -290,7 +298,8 @@ def test_summary_status_preserves_terminal_states_on_acknowledgement(
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.FIXED
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "valid"
 
 
 def test_summary_status_reassigned_with_only_reassigned_alerts(
@@ -304,7 +313,8 @@ def test_summary_status_reassigned_with_only_reassigned_alerts(
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.REASSIGNED
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "reassigned"
 
 
 def test_summary_status_downstream_with_only_downstream_alerts(
@@ -318,4 +328,63 @@ def test_summary_status_downstream_with_only_downstream_alerts(
         is_regression=True,
     )
 
-    assert test_perf_alert_summary.status == PerformanceAlertSummary.DOWNSTREAM
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "downstream"
+
+
+def test_summary_resolution_follows_alert_status_changes(
+    test_perf_alert_summary, test_perf_signature
+):
+    alert = create_perf_alert(
+        summary=test_perf_alert_summary,
+        series_signature=test_perf_signature,
+        status=PerformanceAlert.ACKNOWLEDGED,
+        is_regression=False,
+    )
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.resolution == "valid"
+
+    alert.status = PerformanceAlert.INVALID
+    alert.save()
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.resolution == "invalid"
+
+    alert.status = PerformanceAlert.UNTRIAGED
+    alert.save()
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.resolution is None
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+
+
+def test_summary_status_assigned_with_assignee(test_perf_alert_summary, test_sheriff):
+    test_perf_alert_summary.assignee = test_sheriff
+    test_perf_alert_summary.update_status()
+
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.ASSIGNED
+    assert test_perf_alert_summary.resolution is None
+
+
+def test_summary_status_keeps_manual_assigned_without_assignee(test_perf_alert_summary):
+    test_perf_alert_summary.status = PerformanceAlertSummary.ASSIGNED
+    test_perf_alert_summary.update_status()
+
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.ASSIGNED
+
+
+def test_resolved_summary_reopens_if_new_untriaged_alert(
+    test_perf_alert_summary, test_perf_signature, test_sheriff
+):
+    test_perf_alert_summary.assignee = test_sheriff
+    alert = create_perf_alert(
+        summary=test_perf_alert_summary,
+        series_signature=test_perf_signature,
+        status=PerformanceAlert.ACKNOWLEDGED,
+        is_regression=False,
+    )
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+
+    alert.status = PerformanceAlert.UNTRIAGED
+    alert.save()
+
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.ASSIGNED
+    assert test_perf_alert_summary.resolution is None

@@ -53,7 +53,7 @@ test("Summary with no tags shows 'Add tags'", async () => {
   const { getByText } = testStatusDropdown([]);
 
   // Open the status dropdown first
-  const statusDropdown = await waitFor(() => getByText('untriaged'));
+  const statusDropdown = await waitFor(() => getByText('new'));
   fireEvent.click(statusDropdown);
 
   // Wait for state update after clicking dropdown
@@ -67,7 +67,7 @@ test("Summary with tags shows 'Edit tags'", async () => {
   const { getByText } = testStatusDropdown(['harness']);
 
   // Open the status dropdown first
-  const statusDropdown = await waitFor(() => getByText('untriaged'));
+  const statusDropdown = await waitFor(() => getByText('new'));
   fireEvent.click(statusDropdown);
 
   // Wait for state update after clicking dropdown
@@ -81,7 +81,7 @@ test("Tags modal opens from 'Add tags'", async () => {
   const { getByText, getByTestId } = testStatusDropdown([]);
 
   // Open the status dropdown first
-  const statusDropdown = await waitFor(() => getByText('untriaged'));
+  const statusDropdown = await waitFor(() => getByText('new'));
   fireEvent.click(statusDropdown);
 
   // Wait for dropdown to open
@@ -100,7 +100,7 @@ test("Tags modal opens from 'Edit tags'", async () => {
   const { getByText, getByTestId } = testStatusDropdown(['harness']);
 
   // Open the status dropdown first
-  const statusDropdown = await waitFor(() => getByText('untriaged'));
+  const statusDropdown = await waitFor(() => getByText('new'));
   fireEvent.click(statusDropdown);
 
   // Wait for dropdown to open
@@ -122,7 +122,7 @@ test("'Request backout' is offered for a critical summary", async () => {
     severity: 'critical',
   });
 
-  fireEvent.click(await waitFor(() => getByText('untriaged')));
+  fireEvent.click(await waitFor(() => getByText('new')));
 
   await waitFor(() => {
     expect(getByText('Request backout')).toBeInTheDocument();
@@ -136,7 +136,7 @@ test("'Request backout' is not offered for a normal summary", async () => {
     severity: 'normal',
   });
 
-  fireEvent.click(await waitFor(() => getByText('untriaged')));
+  fireEvent.click(await waitFor(() => getByText('new')));
 
   await waitFor(() => {
     expect(getByText('File bug')).toBeInTheDocument();
@@ -420,7 +420,7 @@ test("'Request backout' is not offered for a summary with no severity", async ()
     severity: null,
   });
 
-  fireEvent.click(await waitFor(() => getByText('untriaged')));
+  fireEvent.click(await waitFor(() => getByText('new')));
 
   await waitFor(() => {
     expect(getByText('File bug')).toBeInTheDocument();
@@ -455,4 +455,78 @@ test('filterValidAlerts defaults to an empty array if filteredAlerts is undefine
   });
 
   expect(dropdown.filterValidAlerts()).toEqual([]);
+});
+
+const triagedAlerts = testAlertSummaries[0].alerts.map((alert) => ({
+  ...alert,
+  status: alertStatusMap.acknowledged,
+}));
+
+test('A new summary can be resolved', async () => {
+  const { getByText, queryByText } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    alerts: triagedAlerts,
+    status: 0,
+    resolution: null,
+  });
+
+  fireEvent.click(await waitFor(() => getByText('new')));
+
+  await waitFor(() => {
+    expect(getByText('Resolve as valid')).toBeInTheDocument();
+  });
+  expect(getByText('Resolve as backed out')).toBeInTheDocument();
+  expect(queryByText('Mark as assigned')).toBeNull();
+  expect(queryByText('Re-open')).toBeNull();
+});
+
+test('An assigned summary can be resolved', async () => {
+  const { getByText } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    alerts: triagedAlerts,
+    status: 1,
+    resolution: null,
+  });
+
+  fireEvent.click(await waitFor(() => getByText('assigned')));
+
+  await waitFor(() => {
+    expect(getByText('Resolve as valid')).toBeInTheDocument();
+  });
+});
+
+test('A summary with untriaged alerts cannot be resolved yet', async () => {
+  const { getByText, queryByText } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    alerts: triagedAlerts.map((alert, index) => ({
+      ...alert,
+      status: index === 0 ? alertStatusMap.untriaged : alert.status,
+    })),
+    status: 1,
+    resolution: null,
+  });
+
+  fireEvent.click(await waitFor(() => getByText('assigned')));
+
+  await waitFor(() => {
+    expect(getByText('Add tags')).toBeInTheDocument();
+  });
+  expect(queryByText('Resolve as valid')).toBeNull();
+  expect(queryByText('Resolve as backed out')).toBeNull();
+});
+
+test('A resolved summary shows its resolution and can only be re-opened', async () => {
+  const { getByText, queryByText } = testStatusDropdown([], {
+    ...testAlertSummaries[0],
+    status: 2,
+    resolution: 'valid',
+  });
+
+  fireEvent.click(await waitFor(() => getByText('resolved as valid')));
+
+  await waitFor(() => {
+    expect(getByText('Re-open')).toBeInTheDocument();
+  });
+  expect(queryByText('Resolve as valid')).toBeNull();
+  expect(queryByText('Resolve as backed out')).toBeNull();
 });
