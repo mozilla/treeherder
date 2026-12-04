@@ -487,7 +487,9 @@ def _has_regression_alert() -> Exists:
 
 class PerformanceAlertSummaryFilter(django_filters.FilterSet):
     id = django_filters.NumberFilter(field_name="id")
-    status = django_filters.NumberFilter(field_name="status")
+    status = django_filters.ChoiceFilter(
+        choices=PerformanceAlertSummary.STATUSES, field_name="status"
+    )
     bug_resolution = django_filters.NumberFilter(field_name="bug_resolution")
     resolution = django_filters.ChoiceFilter(
         choices=PerformanceAlertSummary.RESOLUTIONS, field_name="resolution"
@@ -500,10 +502,7 @@ class PerformanceAlertSummaryFilter(django_filters.FilterSet):
     repository = django_filters.NumberFilter(field_name="repository")
     alerts__series_signature = django_filters.NumberFilter(field_name="alerts__series_signature")
     filter_text = django_filters.CharFilter(method="_filter_text")
-    hide_improvements = django_filters.BooleanFilter(method="_hide_improvements")
     hide_related_and_invalid = django_filters.BooleanFilter(method="_hide_related_and_invalid")
-    untriaged_regressions = django_filters.BooleanFilter(method="_untriaged_regressions")
-    untriaged_improvements = django_filters.BooleanFilter(method="_untriaged_improvements")
     with_assignee = django_filters.CharFilter(method="_with_assignee")
     timerange = django_filters.NumberFilter(method="_timerange")
     show_sheriffed_frameworks = django_filters.BooleanFilter(method="_show_sheriffed_frameworks")
@@ -559,13 +558,6 @@ class PerformanceAlertSummaryFilter(django_filters.FilterSet):
 
         return queryset.filter(id__in=Subquery(filtered_summaries))
 
-    def _hide_improvements(
-        self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: bool
-    ) -> QuerySet[PerformanceAlertSummary]:
-        return queryset.annotate(total_regressions=Count("alerts__is_regression")).filter(
-            alerts__is_regression=True, total_regressions__gte=1
-        )
-
     def _change_type(
         self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: str
     ) -> QuerySet[PerformanceAlertSummary]:
@@ -574,49 +566,7 @@ class PerformanceAlertSummaryFilter(django_filters.FilterSet):
     def _hide_related_and_invalid(
         self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: bool
     ) -> QuerySet[PerformanceAlertSummary]:
-        return queryset.exclude(
-            status__in=[
-                PerformanceAlertSummary.DOWNSTREAM,
-                PerformanceAlertSummary.REASSIGNED,
-                PerformanceAlertSummary.INVALID,
-            ]
-        )
-
-    def _untriaged_regressions(
-        self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: bool
-    ) -> QuerySet[PerformanceAlertSummary]:
-        return queryset.filter(
-            Q(alerts__is_regression=True, alerts__status=PerformanceAlert.UNTRIAGED)
-            | Q(
-                related_alerts__is_regression=True,
-                alerts__status=PerformanceAlert.UNTRIAGED,
-            )
-        ).distinct()
-
-    def _untriaged_improvements(
-        self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: bool
-    ) -> QuerySet[PerformanceAlertSummary]:
-        untriaged_regression_alerts = PerformanceAlert.objects.filter(
-            summary_id=OuterRef("pk"),
-            is_regression=True,
-            status=PerformanceAlert.UNTRIAGED,
-        )
-        related_regression_alerts = PerformanceAlert.objects.filter(
-            related_summary_id=OuterRef("pk"),
-            is_regression=True,
-        )
-        return (
-            queryset.filter(
-                alerts__is_regression=False,
-                alerts__status=PerformanceAlert.UNTRIAGED,
-            )
-            .annotate(
-                has_untriaged_regression=Exists(untriaged_regression_alerts),
-                has_related_regression=Exists(related_regression_alerts),
-            )
-            .filter(has_untriaged_regression=False, has_related_regression=False)
-            .distinct()
-        )
+        return queryset.exclude(resolution__in=["downstream", "reassigned", "invalid", "infra"])
 
     def _with_assignee(
         self, queryset: QuerySet[PerformanceAlertSummary], name: str, value: str
@@ -660,10 +610,7 @@ class PerformanceAlertSummaryFilter(django_filters.FilterSet):
             "repository",
             "alerts__series_signature",
             "filter_text",
-            "hide_improvements",
             "hide_related_and_invalid",
-            "untriaged_regressions",
-            "untriaged_improvements",
             "with_assignee",
             "timerange",
             "severity",

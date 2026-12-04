@@ -345,28 +345,14 @@ class PerformanceAlertSummaryBase(models.Model):
     first_triaged = models.DateTimeField(null=True, default=None)
     last_updated = models.DateTimeField(auto_now=True, null=True)
 
-    UNTRIAGED = 0
-    DOWNSTREAM = 1
-    REASSIGNED = 2
-    INVALID = 3
-    IMPROVEMENT = 4
-    INVESTIGATING = 5
-    WONTFIX = 6
-    FIXED = 7
-    BACKED_OUT = 8
-    INFRA = 9
+    NEW = 0
+    ASSIGNED = 1
+    RESOLVED = 2
 
     STATUSES = (
-        (UNTRIAGED, "Untriaged"),
-        (DOWNSTREAM, "Downstream"),
-        (REASSIGNED, "Reassigned"),
-        (INVALID, "Invalid"),
-        (IMPROVEMENT, "Improvement"),
-        (INVESTIGATING, "Investigating"),
-        (WONTFIX, "Won't fix"),
-        (FIXED, "Fixed"),
-        (BACKED_OUT, "Backed out"),
-        (INFRA, "Infra"),
+        (NEW, "New"),
+        (ASSIGNED, "Assigned"),
+        (RESOLVED, "Resolved"),
     )
 
     RESOLUTIONS = (
@@ -377,20 +363,7 @@ class PerformanceAlertSummaryBase(models.Model):
         ("reassigned", "Reassigned"),
     )
 
-    RESOLUTION_BY_STATUS = {
-        UNTRIAGED: None,
-        DOWNSTREAM: "downstream",
-        REASSIGNED: "reassigned",
-        INVALID: "invalid",
-        IMPROVEMENT: "valid",
-        INVESTIGATING: "valid",
-        WONTFIX: "valid",
-        FIXED: "valid",
-        BACKED_OUT: "valid",
-        INFRA: "infra",
-    }
-
-    status = models.IntegerField(choices=STATUSES, default=UNTRIAGED)
+    status = models.IntegerField(choices=STATUSES, default=NEW)
     resolution = models.CharField(max_length=20, choices=RESOLUTIONS, null=True, default=None)
 
     bug_number = models.PositiveIntegerField(null=True)
@@ -472,12 +445,15 @@ class PerformanceAlertSummaryBase(models.Model):
         self.save(using=using)
 
     def autodetermine_status(self, alert_model=None):
-        status = self._determine_status(alert_model)
-        self.resolution = self.RESOLUTION_BY_STATUS[status]
-        return status
+        self.resolution = self._determine_resolution(alert_model)
+        if self.resolution:
+            return self.RESOLVED
+        # ASSIGNED can also be set manually, without an assignee
+        if self.assignee_id or self.status == self.ASSIGNED:
+            return self.ASSIGNED
+        return self.NEW
 
-    def _determine_status(self, alert_model=None):
-        summary_class = self.__class__
+    def _determine_resolution(self, alert_model=None):
         if not alert_model:
             alert_model = PerformanceAlert
 
@@ -485,47 +461,47 @@ class PerformanceAlertSummaryBase(models.Model):
             related_summary=self
         )
 
-        # if no alerts yet, we'll say untriaged
-        if not alerts:
-            return summary_class.UNTRIAGED
+        # if no alerts yet or any is untriaged, there is nothing to resolve
+        if not alerts or any(alert.status == alert_model.UNTRIAGED for alert in alerts):
+            return None
 
-        # if any untriaged, then set to untriaged
-        if any(alert.status == alert_model.UNTRIAGED for alert in alerts):
-            return summary_class.UNTRIAGED
-
-        # if the summary's status is IMPROVEMENT, but a regression is
-        # reassigned to that summary then set the summary's status to untriaged
-        # and change all acknowledged statuses to untriaged
-        if self.status == summary_class.IMPROVEMENT:
-            if any(
+        # if a regression is reassigned to a summary that only held improvements,
+        # reopen it and change all acknowledged statuses to untriaged
+        acknowledged_alerts = [
+            alert for alert in alerts if alert.status == alert_model.ACKNOWLEDGED
+        ]
+        only_improvements = acknowledged_alerts and not any(
+            alert.is_regression for alert in acknowledged_alerts
+        )
+        if (
+            self.resolution == "valid"
+            and only_improvements
+            and any(
                 alert.status == alert_model.REASSIGNED and alert.is_regression for alert in alerts
-            ):
-                acknowledged_alerts = [
-                    alert for alert in alerts if alert.status == alert_model.ACKNOWLEDGED
-                ]
-                for alert in acknowledged_alerts:
-                    alert.status = alert_model.UNTRIAGED
-                    alert.save()
-                return summary_class.UNTRIAGED
+            )
+        ):
+            for alert in acknowledged_alerts:
+                alert.status = alert_model.UNTRIAGED
+                alert.save()
+            return None
 
         # if all invalid, then set to invalid
         if all(alert.status == alert_model.INVALID for alert in alerts):
-            return summary_class.INVALID
+            return "invalid"
 
         # if all infra, then set to infra
         if all(alert.status == alert_model.INFRA for alert in alerts):
-            return summary_class.INFRA
+            return "infra"
 
         # if it's a mix of ONLY invalid and infra, set to invalid
         if all(alert.status in (alert_model.INVALID, alert_model.INFRA) for alert in alerts):
-            return summary_class.INVALID
+            return "invalid"
 
         # otherwise filter out invalid alerts
         alerts = [a for a in alerts if a.status not in (alert_model.INVALID, alert_model.INFRA)]
 
-        # if there are any "acknowledged" alerts, then set to investigating
-        # if not one of the resolved statuses and there are regressions,
-        # otherwise we'll say it's an improvement
+        # if there are any "acknowledged" alerts, improvements alone are valid,
+        # while regressions leave it open until someone resolves it as valid
         if any(alert.status == alert_model.ACKNOWLEDGED for alert in alerts):
             if all(
                 not alert.is_regression
@@ -533,26 +509,17 @@ class PerformanceAlertSummaryBase(models.Model):
                 if alert.status == alert_model.ACKNOWLEDGED
                 or (alert.status == alert_model.REASSIGNED and alert.related_summary.id == self.id)
             ):
-                return summary_class.IMPROVEMENT
-            elif self.status not in (
-                summary_class.IMPROVEMENT,
-                summary_class.INVESTIGATING,
-                summary_class.WONTFIX,
-                summary_class.FIXED,
-                summary_class.BACKED_OUT,
-            ):
-                return summary_class.INVESTIGATING
-            # keep status if one of the investigating ones
-            return self.status
+                return "valid"
+            return self.resolution if self.resolution == "valid" else None
 
         # at this point, we've determined that this is a summary with no valid
         # alerts of its own: all alerts should be either reassigned,
         # downstream, or invalid (but not all invalid, that case is covered
         # above)
         if any(alert.status == alert_model.REASSIGNED for alert in alerts):
-            return summary_class.REASSIGNED
+            return "reassigned"
 
-        return summary_class.DOWNSTREAM
+        return "downstream"
 
     def timestamp_first_triage(self):
         # called for summary specific updates (e.g. notes, bug linking)

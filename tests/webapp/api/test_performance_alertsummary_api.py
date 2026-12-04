@@ -434,13 +434,12 @@ def test_alert_summaries_put(
 
     # verify that we succeed if authenticated + staff
     client.force_authenticate(user=test_sheriff)
-    resp = client.put(reverse("performance-alert-summaries-list") + "1/", {"status": 1})
+    resp = client.put(
+        reverse("performance-alert-summaries-list") + "1/",
+        {"status": PerformanceAlertSummary.ASSIGNED},
+    )
     assert resp.status_code == 200
-    assert PerformanceAlertSummary.objects.get(id=1).status == 1
-
-    resp = client.put(reverse("performance-alert-summaries-list") + "1/", {"status": 3})
-    assert resp.status_code == 200
-    assert PerformanceAlertSummary.objects.get(id=1).resolution == "invalid"
+    assert PerformanceAlertSummary.objects.get(id=1).status == PerformanceAlertSummary.ASSIGNED
 
     # verify we can set assignee
     client.force_authenticate(user=test_sheriff)
@@ -890,16 +889,16 @@ def test_cannot_add_unregistered_tag_to_a_summary(
     assert test_perf_alert_summary.performance_tags.count() == 1
 
 
-def test_backed_out_status_sets_valid_resolution(
+def test_resolving_a_summary_updates_its_status(
     client, authorized_sheriff_client, test_perf_alert_summary
 ):
     resp = authorized_sheriff_client.put(
-        reverse("performance-alert-summaries-list") + "1/",
-        {"status": PerformanceAlertSummary.BACKED_OUT},
+        reverse("performance-alert-summaries-list") + "1/", {"resolution": "valid"}
     )
     assert resp.status_code == 200
 
     test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
     assert test_perf_alert_summary.resolution == "valid"
 
     resp = client.get(
@@ -912,14 +911,83 @@ def test_backed_out_status_sets_valid_resolution(
     assert [summary["id"] for summary in retrieved_summaries] == [test_perf_alert_summary.id]
 
 
-def test_alert_summary_resolution_is_read_only(
-    authorized_sheriff_client, test_perf_alert_summary, test_perf_signature
+def test_assigning_a_summary_updates_its_status(
+    authorized_sheriff_client, test_perf_alert_summary, test_user
+):
+    url = reverse("performance-alert-summaries-list") + "1/"
+
+    resp = authorized_sheriff_client.put(url, {"assignee_username": test_user.username})
+    assert resp.status_code == 200
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.ASSIGNED
+
+    resp = authorized_sheriff_client.put(url, {"assignee_username": None}, format="json")
+    assert resp.status_code == 200
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.assignee is None
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+
+
+def test_reopening_a_resolved_summary(
+    authorized_sheriff_client, test_perf_alert_summary, test_perf_signature, test_sheriff
 ):
     create_perf_alert(
         summary=test_perf_alert_summary,
         series_signature=test_perf_signature,
-        status=PerformanceAlert.INVALID,
+        status=PerformanceAlert.ACKNOWLEDGED,
+        is_regression=True,
     )
+    test_perf_alert_summary.status = PerformanceAlertSummary.RESOLVED
+    test_perf_alert_summary.resolution = "valid"
+    test_perf_alert_summary.assignee = test_sheriff
+    test_perf_alert_summary.save()
+
+    resp = authorized_sheriff_client.put(
+        reverse("performance-alert-summaries-list") + "1/", {"resolution": None}, format="json"
+    )
+    assert resp.status_code == 200
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.resolution is None
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.ASSIGNED
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param({"status": PerformanceAlertSummary.RESOLVED}, id="resolved-status"),
+        pytest.param(
+            {"status": PerformanceAlertSummary.NEW, "resolution": "valid"}, id="new-and-resolution"
+        ),
+    ],
+)
+def test_summary_cannot_be_resolved_through_status(
+    authorized_sheriff_client, test_perf_alert_summary, payload
+):
+    resp = authorized_sheriff_client.put(
+        reverse("performance-alert-summaries-list") + "1/", payload, format="json"
+    )
+    assert resp.status_code == 400
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+    assert test_perf_alert_summary.resolution is None
+
+
+def test_summary_with_untriaged_alerts_cannot_be_resolved(
+    authorized_sheriff_client, test_perf_alert_summary, test_perf_alert
+):
+    resp = authorized_sheriff_client.put(
+        reverse("performance-alert-summaries-list") + "1/", {"resolution": "valid"}
+    )
+    assert resp.status_code == 400
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.NEW
+    assert test_perf_alert_summary.resolution is None
+
+    test_perf_alert.status = PerformanceAlert.ACKNOWLEDGED
+    test_perf_alert.save()
 
     resp = authorized_sheriff_client.put(
         reverse("performance-alert-summaries-list") + "1/", {"resolution": "valid"}
@@ -927,7 +995,8 @@ def test_alert_summary_resolution_is_read_only(
     assert resp.status_code == 200
 
     test_perf_alert_summary.refresh_from_db()
-    assert test_perf_alert_summary.resolution == "invalid"
+    assert test_perf_alert_summary.status == PerformanceAlertSummary.RESOLVED
+    assert test_perf_alert_summary.resolution == "valid"
 
 
 def test_timerange_with_summary_outside_range(
@@ -1115,15 +1184,15 @@ def test_profile_urls_fetched_only_for_browsertime(
 def test_alert_summaries_filter_by_status(
     client, test_perf_alert_summary, test_perf_alert_summary_2
 ):
-    test_perf_alert_summary.status = PerformanceAlertSummary.UNTRIAGED
+    test_perf_alert_summary.status = PerformanceAlertSummary.NEW
     test_perf_alert_summary.save()
 
-    test_perf_alert_summary_2.status = PerformanceAlertSummary.INVALID
+    test_perf_alert_summary_2.status = PerformanceAlertSummary.RESOLVED
     test_perf_alert_summary_2.save()
 
     resp = client.get(
         reverse("performance-alert-summaries-list"),
-        data={"status": PerformanceAlertSummary.INVALID},
+        data={"status": PerformanceAlertSummary.RESOLVED},
     )
     assert resp.status_code == 200
 
@@ -1131,6 +1200,12 @@ def test_alert_summaries_filter_by_status(
     summary_ids = [summary["id"] for summary in retrieved_summaries]
 
     assert summary_ids == [test_perf_alert_summary_2.id]
+
+
+@pytest.mark.parametrize("status", ["3", "-2", "new", "untriaged"])
+def test_summaries_filter_by_unknown_status_is_rejected(client, status):
+    resp = client.get(reverse("performance-alert-summaries-list"), data={"status": status})
+    assert resp.status_code == 400
 
 
 def test_alert_summaries_filter_by_repository(
@@ -1218,49 +1293,15 @@ def test_alert_summaries_filter_text_matches_primary_alert_fields(
     assert test_perf_alert_summary_2.id not in summary_ids
 
 
-def test_alert_summaries_hide_improvements(
+@pytest.mark.parametrize("excluded_resolution", ["downstream", "reassigned", "invalid", "infra"])
+def test_summaries_hide_related_and_invalid(
     client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_alert,
-    test_perf_alert_2,
-):
-    # ensure test_perf_alert_summary is an improvement summary
-    test_perf_alert.is_regression = False
-    test_perf_alert.save()
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"hide_improvements": True},
-    )
-    assert resp.status_code == 200
-
-    retrieved_summaries = resp.json()["results"]
-    summary_ids = [summary["id"] for summary in retrieved_summaries]
-
-    assert test_perf_alert_summary.id not in summary_ids
-    assert test_perf_alert_summary_2.id in summary_ids
-    assert len(summary_ids) == 1
-
-
-@pytest.mark.parametrize(
-    "excluded_status",
-    [
-        PerformanceAlertSummary.DOWNSTREAM,
-        PerformanceAlertSummary.REASSIGNED,
-        PerformanceAlertSummary.INVALID,
-    ],
-)
-def test_alert_summaries_hide_related_and_invalid(
-    client,
-    excluded_status,
+    excluded_resolution,
     test_perf_alert_summary,
     test_perf_alert_summary_2,
 ):
-    test_perf_alert_summary.status = PerformanceAlertSummary.UNTRIAGED
-    test_perf_alert_summary.save()
-
-    test_perf_alert_summary_2.status = excluded_status
+    test_perf_alert_summary_2.status = PerformanceAlertSummary.RESOLVED
+    test_perf_alert_summary_2.resolution = excluded_resolution
     test_perf_alert_summary_2.save()
 
     resp = client.get(
@@ -1274,6 +1315,19 @@ def test_alert_summaries_hide_related_and_invalid(
 
     assert test_perf_alert_summary.id in summary_ids
     assert test_perf_alert_summary_2.id not in summary_ids
+
+
+def test_summaries_hide_related_and_invalid_keeps_valid_resolution(client, test_perf_alert_summary):
+    test_perf_alert_summary.status = PerformanceAlertSummary.RESOLVED
+    test_perf_alert_summary.resolution = "valid"
+    test_perf_alert_summary.save()
+
+    resp = client.get(
+        reverse("performance-alert-summaries-list"),
+        data={"hide_related_and_invalid": True},
+    )
+    assert resp.status_code == 200
+    assert [summary["id"] for summary in resp.json()["results"]] == [test_perf_alert_summary.id]
 
 
 def test_alert_summaries_filter_with_assignee(
@@ -1343,249 +1397,6 @@ def test_alert_summaries_filter_by_resolution(
         data={"resolution": "not-a-resolution"},
     )
     assert resp.status_code == 400
-
-
-def test_untriaged_regressions_filter(
-    client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_signature,
-    test_perf_signature_2,
-):
-    # Summary 1: one untriaged regression alert should be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=True,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    # Summary 2: one untriaged improvement alert should NOT be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_2,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_regressions": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id in result_ids
-    assert test_perf_alert_summary_2.id not in result_ids
-
-
-def test_untriaged_regressions_excludes_acknowledged(
-    client,
-    test_perf_alert_summary,
-    test_perf_signature,
-):
-    # Acknowledged regression should NOT be returned by untriaged_regressions filter
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=True,
-        status=PerformanceAlert.ACKNOWLEDGED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_regressions": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id not in result_ids
-
-
-def test_untriaged_improvements_filter(
-    client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_signature,
-    test_perf_signature_2,
-):
-    # Summary 1: one untriaged improvement alert should be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    # Summary 2: one untriaged regression alert should NOT be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_2,
-        is_regression=True,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_improvements": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id in result_ids
-    assert test_perf_alert_summary_2.id not in result_ids
-
-
-def test_untriaged_improvements_excludes_acknowledged(
-    client,
-    test_perf_alert_summary,
-    test_perf_signature,
-):
-    # Acknowledged improvement should NOT be returned by untriaged_improvements filter
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.ACKNOWLEDGED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_improvements": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id not in result_ids
-
-
-def test_untriaged_improvements_excludes_regressions(
-    client,
-    test_perf_alert_summary,
-    test_perf_signature,
-    test_perf_alert_summary_2,
-    test_perf_signature_2,
-    test_perf_signature_3,
-):
-    # Summary 1: one untriaged improvement alert should be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    # Summary 2: one untriaged improvement and one untriaged regression alert should NOT be returned
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_2,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_3,
-        is_regression=True,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_improvements": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id in result_ids
-    assert test_perf_alert_summary_2.id not in result_ids
-
-
-def test_untriaged_improvements_includes_regression_reassigned_to_other_summaries(
-    client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_signature,
-    test_perf_signature_2,
-):
-    # One untriaged improvement and one reassigned regression should still be returned
-    # since the regression no longer applies to this summary.
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature_2,
-        is_regression=True,
-        status=PerformanceAlert.REASSIGNED,
-        related_summary=test_perf_alert_summary_2,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_improvements": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id in result_ids
-
-
-def test_untriaged_improvements_excludes_regression_reassigned_from_other_summaries(
-    client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_signature,
-    test_perf_signature_2,
-):
-    # Summary 1: has only an untriaged improvement alert of its own
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    # A regression from summary 2 is reassigned to summary 1
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_2,
-        is_regression=True,
-        related_summary=test_perf_alert_summary,
-        status=PerformanceAlert.REASSIGNED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_improvements": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id not in result_ids
-
-
-def test_untriaged_regressions_include_reassignments(
-    client,
-    test_perf_alert_summary,
-    test_perf_alert_summary_2,
-    test_perf_signature,
-    test_perf_signature_2,
-):
-    # Summary 1: has only an untriaged improvement alert
-    create_perf_alert(
-        summary=test_perf_alert_summary,
-        series_signature=test_perf_signature,
-        is_regression=False,
-        status=PerformanceAlert.UNTRIAGED,
-    )
-    # A regression from summary 2 is reassigned to summary 1
-    create_perf_alert(
-        summary=test_perf_alert_summary_2,
-        series_signature=test_perf_signature_2,
-        is_regression=True,
-        related_summary=test_perf_alert_summary,
-        status=PerformanceAlert.REASSIGNED,
-    )
-
-    resp = client.get(
-        reverse("performance-alert-summaries-list"),
-        data={"untriaged_regressions": "true"},
-    )
-    assert resp.status_code == 200
-    result_ids = [summary["id"] for summary in resp.json()["results"]]
-    assert test_perf_alert_summary.id in result_ids
 
 
 def test_failed_backfill_jobs_count_is_batched_per_page(
@@ -1722,10 +1533,10 @@ def test_alert_summaries_change_type_filter_combines_with_status_and_framework(
     client, regression_and_improvement_summaries
 ):
     regression_summary, improvement_summary = regression_and_improvement_summaries
-    regression_summary.status = PerformanceAlertSummary.UNTRIAGED
+    regression_summary.status = PerformanceAlertSummary.NEW
     regression_summary.save()
 
-    improvement_summary.status = PerformanceAlertSummary.INVALID
+    improvement_summary.status = PerformanceAlertSummary.RESOLVED
     improvement_summary.framework = PerformanceFramework.objects.create(
         name="other_framework", enabled=True
     )
@@ -1734,20 +1545,20 @@ def test_alert_summaries_change_type_filter_combines_with_status_and_framework(
     assert _get_summary_ids(
         client,
         change_type="regression",
-        status=PerformanceAlertSummary.UNTRIAGED,
+        status=PerformanceAlertSummary.NEW,
     ) == [regression_summary.id]
     assert (
         _get_summary_ids(
             client,
             change_type="regression",
-            status=PerformanceAlertSummary.INVALID,
+            status=PerformanceAlertSummary.RESOLVED,
         )
         == []
     )
     assert _get_summary_ids(
         client,
         change_type="improvement",
-        status=PerformanceAlertSummary.INVALID,
+        status=PerformanceAlertSummary.RESOLVED,
     ) == [improvement_summary.id]
     assert _get_summary_ids(
         client,

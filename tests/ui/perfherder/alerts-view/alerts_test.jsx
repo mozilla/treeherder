@@ -142,7 +142,8 @@ const alertsViewControls = ({
           hideDownstream: false,
           hideAssignedToOthers: false,
           framework: { name: 'talos', id: 1 },
-          status: 'untriaged',
+          status: 'new',
+          resolution: 'all resolutions',
           changeType: 'all types',
           severity: [],
         }}
@@ -307,7 +308,7 @@ test('an unknown changeType in the URL falls back to all types', async () => {
   ).toBe(false);
 });
 
-test('selecting a resolution sends resolution to the API and widens the untriaged status', async () => {
+test('selecting a resolution sends resolution to the API and widens the status', async () => {
   fetchMock.resetHistory();
   const { findByText, getAllByText } = alertsView();
 
@@ -348,10 +349,10 @@ test('resolution in the URL initialises the resolution dropdown and is sent to t
   expect(resolutionCall[0]).not.toMatch(/[?&]status=/);
 });
 
-test('an untriaged status with a resolution in the URL falls back to all statuses', async () => {
+test('an unresolved status with a resolution in the URL falls back to all statuses', async () => {
   fetchMock.resetHistory();
   const { findByText } = alertsView(
-    `?status=${summaryStatusMap['untriaged regressions']}&resolution=valid`,
+    `?status=${summaryStatusMap.assigned}&resolution=valid`,
   );
 
   await findByText('all statuses');
@@ -364,7 +365,70 @@ test('an untriaged status with a resolution in the URL falls back to all statuse
     .calls()
     .find(([url]) => url.includes('resolution=valid'));
   expect(resolutionCall[0]).not.toMatch(/[?&]status=/);
-  expect(resolutionCall[0]).not.toMatch(/untriaged_regressions/);
+});
+
+test('the status defaults to new and is sent to the API', async () => {
+  fetchMock.resetHistory();
+  const { findAllByText } = alertsView();
+
+  await findAllByText('new');
+  await waitFor(() =>
+    expect(
+      fetchMock
+        .calls()
+        .some(([url]) => url.includes(`status=${summaryStatusMap.new}`)),
+    ).toBe(true),
+  );
+  expect(
+    fetchMock
+      .calls()
+      .some(([url]) =>
+        /hide_improvements|untriaged_regressions|untriaged_improvements/.test(
+          url,
+        ),
+      ),
+  ).toBe(false);
+});
+
+test('status in the URL initialises the status dropdown and is sent to the API', async () => {
+  fetchMock.resetHistory();
+  const { findByText } = alertsView(`?status=${summaryStatusMap.resolved}`);
+
+  await findByText('resolved');
+  await waitFor(() =>
+    expect(
+      fetchMock
+        .calls()
+        .some(([url]) =>
+          url.includes(`status=${summaryStatusMap.resolved}`),
+        ),
+    ).toBe(true),
+  );
+});
+
+test('selecting all statuses removes the status from the API request', async () => {
+  fetchMock.resetHistory();
+  const { findByText, getAllByText } = alertsView(
+    `?status=${summaryStatusMap.assigned}`,
+  );
+
+  fireEvent.click(await findByText('assigned'));
+  const allStatusesOption = await waitFor(() => {
+    const option = getAllByText('all statuses').find((element) =>
+      element.closest('.dropdown-item'),
+    );
+    expect(option).toBeDefined();
+    return option;
+  });
+  fireEvent.click(allStatusesOption);
+
+  await waitFor(() => {
+    const lastCall = fetchMock
+      .calls()
+      .filter(([url]) => url.includes(endpoints.alertSummary))
+      .pop();
+    expect(lastCall[0]).not.toMatch(/[?&]status=/);
+  });
 });
 
 test('selecting a severity from the severity dropdown sends severity to the API', async () => {

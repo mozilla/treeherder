@@ -5857,7 +5857,7 @@
         "noise_profile": "OK"
       }
     ],
-    "status": 5,
+    "status": 1,
     "bug_number": 1945683,
     "bug_due_date": "2025-06-23T05:36:04.596415",
     "bug_updated": "2025-06-17T09:44:21.458411",
@@ -5997,7 +5997,8 @@
         "noise_profile": "OK"
       }
     ],
-    "status": 8,
+    "status": 2,
+    "resolution": "valid",
     "bug_number": 1960346,
     "bug_due_date": "2025-04-14T18:45:23.084604",
     "bug_updated": "2025-04-14T13:14:41.703844",

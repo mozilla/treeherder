@@ -655,6 +655,13 @@ export const getStatus = (statusNum, statusMap = summaryStatusMap) => {
   return status[0];
 };
 
+export const getSummaryStatus = (alertSummary) => {
+  const status = getStatus(alertSummary.status);
+  return status === 'resolved' && alertSummary.resolution
+    ? `${status} as ${alertSummary.resolution}`
+    : status;
+};
+
 export const containsText = (string, text) => {
   const words = text
     .split(' ')
