@@ -185,6 +185,7 @@ function AlertsView({
             framework: framework.id,
             page: pg,
             status: summaryStatusMap[status],
+            ordering: 'created,id',
           };
 
       const allFrameworksID = -1;
