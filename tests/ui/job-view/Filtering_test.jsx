@@ -326,17 +326,25 @@ describe('Filtering', () => {
 
       fireEvent.click(build[0]);
 
-      const keywordLink = await waitFor(
-        () => getByTitle('Filter jobs containing these keywords'),
-        10000,
-      );
+      // The link shows at once, built from the job of the push list, and is
+      // rebuilt from the job itself once that is loaded (another job in these
+      // fixtures, hence the other keywords).
       // Note: In test environment with MemoryRouter, window.location isn't synced,
       // so repo param won't be included. The href should contain the essential params.
-      const href = keywordLink.getAttribute('href');
-      expect(href).toContain('selectedTaskRun=JFVlnwufR7G9tZu_pKM0dQ.0');
-      expect(href).toContain(
-        'searchStr=Gecko%2CDecision%2CTask%2Copt%2CGecko%2CDecision%2CTask%2CD',
+      await waitFor(() =>
+        expect(
+          getByTitle('Filter jobs containing these keywords').getAttribute(
+            'href',
+          ),
+        ).toContain(
+          'searchStr=Gecko%2CDecision%2CTask%2Copt%2CGecko%2CDecision%2CTask%2CD',
+        ),
       );
+      expect(
+        getByTitle('Filter jobs containing these keywords').getAttribute(
+          'href',
+        ),
+      ).toContain('selectedTaskRun=JFVlnwufR7G9tZu_pKM0dQ.0');
     });
 
     // TODO: This test passes individually but fails when run with other tests.

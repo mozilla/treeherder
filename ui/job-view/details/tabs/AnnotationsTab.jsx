@@ -156,15 +156,20 @@ AnnotationsTable.propTypes = {
 
 function AnnotationsTab({ classifications, classificationMap, bugs, selectedJobFull }) {
   const deleteClassification = useCallback(async (classification) => {
-    selectedJobFull.failure_classification_id = 1;
     recalculateUnclassifiedCounts();
 
     const { failureStatus } = await classification.destroy();
 
     if (!failureStatus) {
       notify('Classification successfully deleted', 'success');
-      // Dispatch applyNewJobs so Push components re-render the JobButton
-      const jobsByPush = { [selectedJobFull.push_id]: [selectedJobFull] };
+      // Dispatch applyNewJobs so Push components re-render the JobButton.
+      // A copy goes out: the job of the panel is kept in the details cache,
+      // which brings it in line once the push list says it is unclassified.
+      const unclassifiedJob = {
+        ...selectedJobFull,
+        failure_classification_id: 1,
+      };
+      const jobsByPush = { [selectedJobFull.push_id]: [unclassifiedJob] };
       window.dispatchEvent(
         new CustomEvent(thEvents.applyNewJobs, {
           detail: { jobs: jobsByPush },

@@ -281,6 +281,60 @@ div#details-panel-content .actionbar-nav > li > button:focus {
   min-height: 33px;
 }
 
+/* What stands for the data of the selected job while it is loading: lines
+ * for the content of a tab, a short bar for the value of a row. They only
+ * show after a short wait, so a job that loads at once never flashes them. */
+.tab-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.tab-placeholder,
+.details-placeholder-inline {
+  animation: details-placeholder-appear 0s linear 150ms both;
+}
+
+.details-placeholder-inline {
+  display: inline-block;
+  width: 8em;
+  vertical-align: middle;
+}
+
+.details-placeholder-line {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--bs-secondary-bg, #e9ecef);
+  animation: details-placeholder-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes details-placeholder-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes details-placeholder-shimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .details-placeholder-line {
+    animation: none;
+  }
+}
+
 /* Phone layout; keep in sync with MOBILE_QUERY in ui/hooks/useIsMobile.js */
 @media (max-width: 767.98px), (pointer: coarse) and (max-height: 500px) {
   .mobile-job-details {
@@ -452,6 +506,14 @@ div#details-panel-content .actionbar-nav > li > button:focus {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Only the selected tab shows on a phone: the others are in the menu next
+   * to it. TabsPanel hides them as well, but only a moment after they render:
+   * without this rule, a tab that just arrived (Performance, Test Groups)
+   * would show in the meantime. */
+  .mobile-job-details .tab-header-tabs > li[role='tab']:not(.selected-tab) {
+    display: none;
   }
 
   .mobile-job-details .tab-overflow-menu {

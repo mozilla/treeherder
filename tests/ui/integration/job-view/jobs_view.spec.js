@@ -461,6 +461,69 @@ test.describe('Jobs View', () => {
     ).toBeVisible();
   });
 
+  test('mobile job details show a single tab, over a placeholder while the job loads', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile-firefox');
+
+    // The job is held back, and its task lists test groups: the Test Groups
+    // tab only arrives once the job is loaded.
+    let releaseJob;
+    const jobReleased = new Promise(resolve => {
+      releaseJob = resolve;
+    });
+    await page.route(
+      new RegExp(`/api/project/autoland/jobs/${BUILD_JOB.id}/$`),
+      async route => {
+        await jobReleased;
+        return route.fulfill(json(BUILD_JOB));
+      },
+    );
+    await page.route(`**/api/queue/v1/task/${BUILD_JOB.task_id}`, route =>
+      route.fulfill(
+        json({
+          ...taskDefinition,
+          payload: {
+            ...taskDefinition.payload,
+            env: {
+              ...taskDefinition.payload.env,
+              MOZHARNESS_TEST_PATHS: JSON.stringify({
+                mochitest: ['dom/tests/browser.toml'],
+              }),
+            },
+          },
+        }),
+      ),
+    );
+
+    const sheet = page.locator('.mobile-job-details');
+    const tabs = sheet.locator('.tab-header-tabs [role="tab"]');
+    const placeholder = sheet.locator('.tab-placeholder');
+    await page.getByTestId('job-btn').filter({ hasText: 'B' }).first().click();
+
+    await expect(placeholder).toBeVisible();
+    await expect(tabs).toHaveCount(4);
+    await expect(tabs.filter({ visible: true })).toHaveCount(1);
+
+    releaseJob();
+
+    await expect(placeholder).toBeHidden();
+    await expect(tabs).toHaveCount(5);
+    await expect(tabs.filter({ visible: true })).toHaveCount(1);
+    // The stylesheet alone hides the other tabs: TabsPanel hides them too,
+    // but only a moment after they render.
+    expect(
+      await tabs.evaluateAll(all =>
+        all
+          .filter(tab => !tab.classList.contains('selected-tab'))
+          .map(tab => {
+            tab.style.display = '';
+            return getComputedStyle(tab).display;
+          }),
+      ),
+    ).toEqual(['none', 'none', 'none', 'none']);
+  });
+
   test('mobile job details title shows long job names in full', async ({
     page,
   }, testInfo) => {
