@@ -1,7 +1,8 @@
 import hashlib
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
@@ -21,13 +22,25 @@ def issue_token(
     *,
     expires_at: datetime,
     sso_session_id: str | None = None,
+    now: datetime | None = None,
 ) -> tuple[PerfCompareToken, str]:
+    """
+    Create a token for `user` and return it along with its raw value.
+
+    `expires_at` is clamped to AUTH_MAX_SESSION_AGE_SECONDS from now, the same
+    cap Treeherder puts on its own sessions. The frontend renews well within
+    that window, so active users are unaffected; once renewals stop (e.g. the
+    SSO account is deactivated) the token lapses promptly instead of lasting
+    as long as the much longer-lived Auth0 tokens.
+    """
+    now = now or timezone.now()
+    max_expires_at = now + timedelta(seconds=settings.AUTH_MAX_SESSION_AGE_SECONDS)
     raw_token = secrets.token_hex(32)
     token = PerfCompareToken.objects.create(
         user=user,
         token_hash=hash_token(raw_token),
         sso_session_id=sso_session_id,
-        expires=expires_at,
+        expires=min(expires_at, max_expires_at),
     )
     return token, raw_token
 
@@ -58,6 +71,7 @@ def replace_token(
             user,
             expires_at=expires_at,
             sso_session_id=sso_session_id,
+            now=now,
         )
 
 

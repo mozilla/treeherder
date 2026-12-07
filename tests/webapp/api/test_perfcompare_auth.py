@@ -22,7 +22,8 @@ def bearer(raw_token):
 
 
 def token_expiry():
-    return timezone.now() + timedelta(days=1)
+    """An expiry inside the AUTH_MAX_SESSION_AGE_SECONDS cap, so it is stored unchanged."""
+    return timezone.now() + timedelta(minutes=30)
 
 
 @pytest.mark.django_db
@@ -40,6 +41,50 @@ def test_issue_token_stores_only_hash(test_perfcompare_user):
     assert token.sso_session_id == "session-1"
     assert token.expires == expires_at
     assert not PerfCompareToken.objects.filter(token_hash=raw_token).exists()
+
+
+@pytest.mark.django_db
+def test_issue_token_caps_expiry_at_max_session_age(test_perfcompare_user, settings):
+    settings.AUTH_MAX_SESSION_AGE_SECONDS = 45 * 60
+    now = timezone.now()
+
+    token, _ = issue_token(
+        test_perfcompare_user,
+        expires_at=now + timedelta(days=7),
+        now=now,
+    )
+
+    assert token.expires == now + timedelta(minutes=45)
+
+
+@pytest.mark.django_db
+def test_issue_token_keeps_expiry_shorter_than_cap(test_perfcompare_user, settings):
+    settings.AUTH_MAX_SESSION_AGE_SECONDS = 45 * 60
+    now = timezone.now()
+    expires_at = now + timedelta(minutes=10)
+
+    token, _ = issue_token(
+        test_perfcompare_user,
+        expires_at=expires_at,
+        now=now,
+    )
+
+    assert token.expires == expires_at
+
+
+@pytest.mark.django_db
+def test_replace_token_caps_expiry_at_max_session_age(test_perfcompare_user, settings):
+    settings.AUTH_MAX_SESSION_AGE_SECONDS = 45 * 60
+    now = timezone.now()
+
+    token, _ = replace_token(
+        test_perfcompare_user,
+        expires_at=now + timedelta(days=7),
+        sso_session_id="session-1",
+        now=now,
+    )
+
+    assert token.expires == now + timedelta(minutes=45)
 
 
 @pytest.mark.django_db

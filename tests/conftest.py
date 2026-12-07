@@ -812,7 +812,7 @@ def perfcompare_token(test_perfcompare_user):
     """A valid PerfCompare token for `test_perfcompare_user`, plus its raw value."""
     return issue_token(
         test_perfcompare_user,
-        expires_at=timezone.now() + datetime.timedelta(days=1),
+        expires_at=timezone.now() + datetime.timedelta(minutes=30),
     )
 
 
