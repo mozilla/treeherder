@@ -972,9 +972,9 @@ google-cloud-core==2.4.1 \
     # via
     #   google-cloud-bigquery
     #   google-cloud-logging
-google-cloud-logging==3.17.0 \
-    --hash=sha256:d7343f2b82b4f9e9244bfc8aba7ad034c415f9bbb405ed28d1125aa37d270b72 \
-    --hash=sha256:da2819da683a5135e21c2853ff2c86040786cd5521c3f71424755c110cf36fe2
+google-cloud-logging==3.17.2 \
+    --hash=sha256:523b940b52d5f2b884b5a18998168eadc0a02c0855a9be580f60d824d1ca1735 \
+    --hash=sha256:89fc9d898e984aa22b90e4c628e2fade038f4d6bbe80516f18255114edc9df98
     # via -r requirements/common.in
 google-crc32c==1.8.0 \
     --hash=sha256:014a7e68d623e9a4222d663931febc3033c5c7c9730785727de2a81f87d5bab8 \
