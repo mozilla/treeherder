@@ -1446,6 +1446,22 @@ class PerfCompareMwuCache(models.Model):
         db_table = "perf_compare_mwu_cache"
 
 
+class PerfCompareToken(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="perfcompare_tokens",
+    )
+    token_hash = models.CharField(max_length=64, unique=True)
+    sso_session_id = models.CharField(max_length=255, null=True, blank=True, db_index=True)
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "perf_compare_token"
+
+
 def deepgetattr(obj: object, attr_chain: str) -> object | None:
     """Recursively follow an attribute chain to get the final value.
 

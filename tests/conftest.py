@@ -796,6 +796,31 @@ def test_scm_level_1_user(db):
 
 
 @pytest.fixture
+def test_perfcompare_user(db):
+    """A user named the way AuthBackend names SSO users, so it is the same account in both apps."""
+    return th_models.User.objects.create(
+        username="mozilla-ldap/jdoe@example.com",
+        email="jdoe@example.com",
+        is_staff=False,
+    )
+
+
+@pytest.fixture
+def perfcompare_token(test_perfcompare_user):
+    """A valid PerfCompare token for `test_perfcompare_user`, plus its raw value."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from treeherder.auth.perfcompare import issue_token
+
+    return issue_token(
+        test_perfcompare_user,
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+
+
+@pytest.fixture
 def test_perf_framework(transactional_db):
     return perf_models.PerformanceFramework.objects.create(name="test_talos", enabled=True)
 
