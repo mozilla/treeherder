@@ -1,10 +1,13 @@
 import hashlib
 import secrets
+from datetime import datetime
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.request import Request
 
 from treeherder.perf.models import PerfCompareToken
 
@@ -14,10 +17,10 @@ def hash_token(raw_token: str) -> str:
 
 
 def issue_token(
-    user,
+    user: User,
     *,
-    expires_at,
-    sso_session_id=None,
+    expires_at: datetime,
+    sso_session_id: str | None = None,
 ) -> tuple[PerfCompareToken, str]:
     raw_token = secrets.token_hex(32)
     token = PerfCompareToken.objects.create(
@@ -30,11 +33,11 @@ def issue_token(
 
 
 def replace_token(
-    user,
+    user: User,
     *,
-    expires_at,
-    sso_session_id,
-    now=None,
+    expires_at: datetime,
+    sso_session_id: str | None,
+    now: datetime | None = None,
 ) -> tuple[PerfCompareToken, str]:
     """
     Issue a new token for `user`, revoking earlier tokens from the same SSO session.
@@ -58,19 +61,19 @@ def replace_token(
         )
 
 
-def revoke_token(token: PerfCompareToken, *, now=None) -> None:
+def revoke_token(token: PerfCompareToken, *, now: datetime | None = None) -> None:
     if token.revoked_at is None:
         token.revoked_at = now or timezone.now()
         token.save(update_fields=["revoked_at"])
 
 
-def token_is_valid(token: PerfCompareToken, *, now=None) -> bool:
+def token_is_valid(token: PerfCompareToken, *, now: datetime | None = None) -> bool:
     now = now or timezone.now()
     return token.revoked_at is None and token.expires > now
 
 
 class PerfCompareTokenAuthentication(BaseAuthentication):
-    def authenticate(self, request):
+    def authenticate(self, request: Request) -> tuple[User, PerfCompareToken] | None:
         auth = get_authorization_header(request).split()
 
         if not auth:
@@ -98,5 +101,5 @@ class PerfCompareTokenAuthentication(BaseAuthentication):
 
         return token.user, token
 
-    def authenticate_header(self, request):
+    def authenticate_header(self, request: Request) -> str:
         return 'Bearer realm="perfcompare"'

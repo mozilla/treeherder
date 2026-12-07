@@ -23,6 +23,7 @@ from django.db import connection
 # Importing this module registers the ``setting_changed`` receiver that resets
 # Django's cache handler when ``settings.CACHES`` changes (see pytest_configure).
 from django.test.signals import setting_changed
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 import treeherder.etl.bugzilla
@@ -31,6 +32,7 @@ from tests.autoclassify.utils import (
     create_text_log_errors,
     test_line,
 )
+from treeherder.auth.perfcompare import issue_token
 from treeherder.etl.jobs import store_job_data
 from treeherder.etl.push import store_push_data
 from treeherder.model import models as th_models
@@ -808,15 +810,9 @@ def test_perfcompare_user(db):
 @pytest.fixture
 def perfcompare_token(test_perfcompare_user):
     """A valid PerfCompare token for `test_perfcompare_user`, plus its raw value."""
-    from datetime import timedelta
-
-    from django.utils import timezone
-
-    from treeherder.auth.perfcompare import issue_token
-
     return issue_token(
         test_perfcompare_user,
-        expires_at=timezone.now() + timedelta(days=1),
+        expires_at=timezone.now() + datetime.timedelta(days=1),
     )
 
 
