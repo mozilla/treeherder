@@ -13,7 +13,12 @@ from requests.exceptions import HTTPError
 
 from treeherder.etl.text import astral_filter
 from treeherder.model.models import FailureLine, Group, GroupStatus, JobLog
-from treeherder.utils.http import ITER_LINES_CHUNK_SIZE, make_request
+from treeherder.utils.http import make_request
+from treeherder.utils.line_stream import (
+    OversizedLine,
+    ResponseTooLargeError,
+    iter_bounded_lines,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -78,53 +83,12 @@ def _prepend(first, rest):
 MAX_ERRORSUMMARY_LINE_BYTES = 2 * 1024 * 1024
 OVERSIZED_LINE_HEAD_BYTES = 64 * 1024
 OVERSIZED_LINE_TAIL_BYTES = 64 * 1024
-
-
-class _OversizedLine:
-    """The first and last bytes of a line too long to keep, and its length."""
-
-    def __init__(self, start):
-        self.head = bytes(start[:OVERSIZED_LINE_HEAD_BYTES])
-        self.tail = bytes(start[-OVERSIZED_LINE_TAIL_BYTES:])
-        self.size = len(start)
-
-    def add(self, piece):
-        self.size += len(piece)
-        self.tail = (self.tail + piece)[-OVERSIZED_LINE_TAIL_BYTES:]
-
-
-def _iter_raw_lines(response):
-    """Yield the newline-separated lines of a streamed response as bytes, or as
-    an ``_OversizedLine`` for a line longer than ``MAX_ERRORSUMMARY_LINE_BYTES``,
-    so memory use stays bounded however long a line is.
-
-    ``Response.iter_lines`` can't be used: it holds the whole of a line. Only
-    ``\n`` separates records, since JSON strings can't contain a raw newline.
-    """
-    buf = bytearray()
-    oversized = None
-    for chunk in response.iter_content(chunk_size=ITER_LINES_CHUNK_SIZE):
-        start = 0
-        while True:
-            end = chunk.find(b"\n", start)
-            piece = chunk[start:] if end == -1 else chunk[start:end]
-            if oversized is not None:
-                oversized.add(piece)
-            else:
-                buf += piece
-                if len(buf) > MAX_ERRORSUMMARY_LINE_BYTES:
-                    oversized = _OversizedLine(buf)
-                    buf = bytearray()
-            if end == -1:
-                break
-            yield oversized if oversized is not None else bytes(buf)
-            buf = bytearray()
-            oversized = None
-            start = end + 1
-    if oversized is not None:
-        yield oversized
-    elif buf:
-        yield bytes(buf)
+# Most bytes read from one errorsummary log. Only the first FAILURE_LINES_CUTOFF + 1
+# records are kept, but at up to MAX_ERRORSUMMARY_LINE_BYTES each that is still about
+# 300 MB, so this bounds memory per log as well as time spent on a huge one. A log
+# that reaches it keeps the records read before it. Real logs that hit the record
+# cutoff are under 250 KB, and this still fits a 36 MB crash line to salvage.
+MAX_ERRORSUMMARY_BYTES = 64 * 1024 * 1024
 
 
 def _iter_json_lines(response, url=None):
@@ -137,10 +101,17 @@ def _iter_json_lines(response, url=None):
     pending. Skipped records don't count toward ``FAILURE_LINES_CUTOFF``.
     """
     skipped = 0
+    lines = iter_bounded_lines(
+        response,
+        MAX_ERRORSUMMARY_LINE_BYTES,
+        max_total_bytes=MAX_ERRORSUMMARY_BYTES,
+        head_bytes=OVERSIZED_LINE_HEAD_BYTES,
+        tail_bytes=OVERSIZED_LINE_TAIL_BYTES,
+    )
     try:
         with response:
-            for raw_line in _iter_raw_lines(response):
-                if isinstance(raw_line, _OversizedLine):
+            for raw_line in lines:
+                if isinstance(raw_line, OversizedLine):
                     record = _salvage_oversized_line(raw_line)
                     usable = _is_usable_record(record)
                     logger.warning(
@@ -167,6 +138,9 @@ def _iter_json_lines(response, url=None):
                     yield record
                 else:
                     skipped += 1
+    except ResponseTooLargeError as e:
+        newrelic.agent.add_custom_attribute("errorsummary_too_large", True)
+        logger.warning("Stopped reading errorsummary log %s: %s", url, e)
     finally:
         # Runs when the log is exhausted and when the consumer stops early.
         if skipped:
