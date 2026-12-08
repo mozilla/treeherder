@@ -1,18 +1,9 @@
-import json
 import logging
 import re
 
-import jsonschema
 from django.conf import settings
 
-from treeherder.log_parser.utils import validate_perf_data
-
 logger = logging.getLogger(__name__)
-
-# Longest PERFHERDER_DATA line (in characters) we are willing to parse. Real lines are
-# a few KB; the largest seen on browsertime jobs is ~165 KB. Beyond this the json.loads
-# + jsonschema work on a single line costs minutes and GBs of memory, so skip it instead.
-MAX_PERFHERDER_DATA_LINE_LENGTH = 5 * 1024 * 1024
 
 
 class ParserBase:
@@ -197,46 +188,3 @@ class ErrorParser(ParserBase):
             or self.RE_ERR_MATCH.match(trimline)
             or self.RE_ERR_SEARCH.search(trimline)
         )
-
-
-class PerformanceParser(ParserBase):
-    """a sub-parser to find generic performance data"""
-
-    # Using $ in the regex as an end of line bounds causes the
-    # regex to fail on windows logs. This is likely due to the
-    # ^M character representation of the windows end of line.
-    RE_PERFORMANCE = re.compile(r".*?PERFHERDER_DATA:\s+({.*})")
-
-    def __init__(self):
-        super().__init__("performance_data")
-
-    def parse_line(self, line, lineno):
-        if len(line) > MAX_PERFHERDER_DATA_LINE_LENGTH:
-            # Check for the marker only on oversized lines, so the common path stays
-            # a single regex match.
-            if "PERFHERDER_DATA:" in line:
-                logger.warning(
-                    "Skipping PERFHERDER_DATA on line %d: %d characters exceeds the %d limit",
-                    lineno,
-                    len(line),
-                    MAX_PERFHERDER_DATA_LINE_LENGTH,
-                )
-            return
-        match = self.RE_PERFORMANCE.match(line)
-        if match:
-            try:
-                data = json.loads(match.group(1))
-                if not bool(data):
-                    raise EmptyPerformanceDataError("The perf data is empty.")
-                validate_perf_data(data)
-                self.artifact.append(data)
-            except ValueError:
-                logger.warning(f"Unable to parse Perfherder data from line: {line}")
-            except jsonschema.ValidationError as e:
-                logger.warning(f"Perfherder line '{line}' does not comply with json schema: {e}")
-
-            # Don't mark the parser as complete, in case there are multiple performance artifacts.
-
-
-class EmptyPerformanceDataError(Exception):
-    pass

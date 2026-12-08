@@ -5,7 +5,6 @@ import newrelic.agent
 from treeherder.utils.http import ITER_LINES_CHUNK_SIZE, make_request
 
 from .artifactbuilders import LogViewerArtifactBuilder
-from .parsers import EmptyPerformanceDataError
 
 logger = logging.getLogger(__name__)
 # Max log size in bytes we will download (prior to decompression).
@@ -43,13 +42,7 @@ class ArtifactBuilderCollection:
     -------------
     * Parses out content for use in a visual Log Parser
     * Parsers:
-    * ErrorParser
-
-    PerformanceDataArtifactBuilder (not used by default)
-    -------------
-    * Builds an artifact from performance data
-    * Parsers:
-    * PerformanceParser"""
+    * ErrorParser"""
 
     def __init__(self, url, builders=None):
         """
@@ -101,12 +94,9 @@ class ArtifactBuilderCollection:
             # as `\n` or `\r`, and so split into unwanted additional lines by `iter_lines()`.
             for line in response.iter_lines(chunk_size=ITER_LINES_CHUNK_SIZE):
                 for builder in self.builders:
-                    try:
-                        # Using `replace` to prevent malformed unicode (which might possibly exist
-                        # in test message output) from breaking parsing of the rest of the log.
-                        builder.parse_line(line.decode("utf-8", "replace"))
-                    except EmptyPerformanceDataError:
-                        logger.warning("We have parsed an empty PERFHERDER_DATA for %s", self.url)
+                    # Using `replace` to prevent malformed unicode (which might possibly exist
+                    # in test message output) from breaking parsing of the rest of the log.
+                    builder.parse_line(line.decode("utf-8", "replace"))
 
         # gather the artifacts from all builders
         for builder in self.builders:
@@ -114,10 +104,7 @@ class ArtifactBuilderCollection:
             # in case the artifact needs clean-up/summarising.
             builder.finish_parse()
             name = builder.name
-            artifact = builder.get_artifact()
-            if name == "performance_data" and not artifact[name]:
-                continue
-            self.artifacts[name] = artifact
+            self.artifacts[name] = builder.get_artifact()
 
 
 class LogSizeError(Exception):

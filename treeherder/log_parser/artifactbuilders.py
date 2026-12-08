@@ -1,6 +1,6 @@
 import logging
 
-from .parsers import ErrorParser, PerformanceParser
+from .parsers import ErrorParser
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +39,7 @@ class ArtifactBuilderBase:
         if self.parser.complete:
             return
 
-        # Perf data is stored in a json structure contained in a single line,
-        # if the MAX_LINE_LENGTH is applied the data structure could be
-        # truncated, preventing it from being ingested.
-        if "PERFHERDER_DATA" not in line:
-            line = line[: self.MAX_LINE_LENGTH]
+        line = line[: self.MAX_LINE_LENGTH]
 
         self.parser.parse_line(line, self.lineno)
         self.lineno += 1
@@ -69,13 +65,3 @@ class LogViewerArtifactBuilder(ArtifactBuilderBase):
         super().__init__(url)
         self.parser = ErrorParser()
         self.name = "text_log_summary"
-
-
-class PerformanceDataArtifactBuilder(ArtifactBuilderBase):
-    """Makes the artifact for performance data."""
-
-    def __init__(self, url=None):
-        """Construct artifact builder for generic performance data"""
-        super().__init__(url)
-        self.parser = PerformanceParser()
-        self.name = "performance_data"
