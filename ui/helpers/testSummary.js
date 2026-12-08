@@ -93,6 +93,14 @@ import { thBugSuggestionLimit, thTryRepos } from './constants';
 // each run's duration, and treat an unpaired `test_start` as a run that never
 // finished (status CRASH).
 //
+// Unless the harness itself never finished: a `suite_start` with no
+// `suite_end` is a run something cut short (the worker aborted the task at
+// its max run time, the harness died on an error of its own). The tests it
+// left behind did not fail, they are "not finished": the ones it was running,
+// and the ones whose first run it meant to retry at the end, as xpcshell does
+// for every failure of its parallel phase. What stopped the run is the
+// failure, and has its own line (a harness error, a line of the worker).
+//
 // A single test can appear more than once (e.g. when it is retried), and a few
 // results carry no `group`. We regroup the lines first by test (collapsing the
 // repeated runs of the same test into one entry), then by group.
@@ -119,8 +127,14 @@ import { thBugSuggestionLimit, thTryRepos } from './constants';
 export const NO_GROUP = '(no group)';
 
 // Status given to a test that emitted a `test_start` but never a matching
-// `test_end` — the harness died mid-run, which almost always means a crash.
+// `test_end`: a crash the harness reported no end for, when its suite went on
+// to end. In a suite that never ended, the test is only not finished.
 export const INCOMPLETE_STATUS = 'CRASH';
+
+// Why a test counts as not finished: the harness stopped while running it, or
+// before the retry it owed it.
+export const INTERRUPTED = 'interrupted';
+export const AWAITING_RETRY = 'awaitingRetry';
 
 // Status given to a harness-level failure (an ERROR/CRITICAL `log` line):
 // it is not a test result, so it gets its own bucket rather than FAIL.
@@ -244,7 +258,8 @@ const parseLines = (content) => {
 };
 
 // `total` tests split into how each came out, which is what the Summary tab
-// prints: `failed` (an unexpected result), `knownIntermittent`, `skipped`, and
+// prints: `failed` (an unexpected result), `knownIntermittent`, `skipped`,
+// `notFinished` (the harness stopped before the test gave a result), and
 // `passed`, the tests that gave their expected result, whatever its status (a
 // web-platform-test expected to FAIL or ERROR that does). The per-status
 // counts beside them are of the raw statuses.
@@ -255,6 +270,7 @@ const emptyCounts = () => {
     failed: 0,
     skipped: 0,
     knownIntermittent: 0,
+    notFinished: 0,
   };
   TEST_STATUSES.forEach((status) => {
     counts[status] = 0;
@@ -274,7 +290,8 @@ const tallyStatus = (counts, status) => {
 };
 
 // How a result came out, named after the count it adds to.
-const outcomeOf = ({ status, success, knownIntermittent }) => {
+const outcomeOf = ({ status, success, knownIntermittent, notFinished }) => {
+  if (notFinished) return 'notFinished';
   if (!success) return 'failed';
   if (knownIntermittent) return 'knownIntermittent';
   if (status === 'SKIP') return 'skipped';
@@ -519,6 +536,16 @@ const crashLineOf = (record) => {
   };
 };
 
+// The end xpcshell logs for a test that timed out in its parallel phase, and
+// that it will run again at the end: it gives TIMEOUT as the expected status,
+// so mozlog leaves `expected` out, and nothing flags the retry. Only a suite
+// that never ended makes it a retry that did not run.
+const isUnflaggedRetry = record =>
+  record.status === 'TIMEOUT' &&
+  !('expected' in record) &&
+  !('will_retry' in record) &&
+  record.message === 'Test timed out';
+
 /**
  * Build the Summary tab data from a `*_testsummary.jsonl` artifact.
  *
@@ -533,6 +560,7 @@ const crashLineOf = (record) => {
  *       status: string,
  *       success: boolean,
  *       retried: boolean,
+ *       notFinished?: 'interrupted' | 'awaitingRetry',
  *       harness?: true,
  *       crash?: true,
  *       pathEnd?: ?string,
@@ -542,6 +570,7 @@ const crashLineOf = (record) => {
  *   counts: Object,
  *   realFailCounts: Object,
  *   otherFailures: number,
+ *   interrupted: boolean,
  * }}
  */
 export const buildTestSummary = (content) => {
@@ -638,6 +667,22 @@ export const buildTestSummary = (content) => {
   // The result each test's latest `test_end` produced, so the subtest results
   // the harness replays after that `test_end` can still enrich it.
   const lastClosed = new Map();
+
+  // Suites are numbered in the order of their `suite_start`; `currentSuite`
+  // is the open one, null before the first and in an artifact with no suite
+  // records. A suite that is not in `endedSuites` once the artifact is read
+  // never ended: the harness stopped in the middle of it.
+  let suiteCount = 0;
+  let currentSuite = null;
+  const endedSuites = new Set();
+  const suiteNeverEnded = suite => suite !== null && !endedSuites.has(suite);
+  // The suite each result was given in.
+  const suiteOf = new WeakMap();
+  // Results of a `test_start` no `test_end` followed.
+  const incompleteResults = new WeakSet();
+  // Results of a run the harness meant to retry: true when the record says so
+  // (`will_retry`), false when only its shape does.
+  const retryFlagged = new WeakMap();
   // Closed results a replayed status has already overwritten the messages of.
   const replayedInto = new WeakSet();
 
@@ -693,6 +738,14 @@ export const buildTestSummary = (content) => {
     if (!line) return;
 
     switch (line.action) {
+      case 'suite_start':
+        suiteCount += 1;
+        currentSuite = suiteCount;
+        return;
+      case 'suite_end':
+        if (currentSuite !== null) endedSuites.add(currentSuite);
+        currentSuite = null;
+        return;
       case 'group_start':
         if (line.name) knownGroups.add(line.name);
         currentGroup = line.name || currentGroup;
@@ -704,6 +757,7 @@ export const buildTestSummary = (content) => {
         if (!line.test) return;
         const run = {
           group: line.group || currentGroup,
+          suite: currentSuite,
           start: finiteOrNull(line.time),
           // Messages from unexpected `test_status` (subtest) events, which are
           // usually more descriptive than the parent `test_end` message.
@@ -873,6 +927,12 @@ export const buildTestSummary = (content) => {
           runKey,
         );
         lastClosed.set(runKey, result);
+        suiteOf.set(result, run ? run.suite : currentSuite);
+        if (success && outcome === WILL_RETRY) {
+          retryFlagged.set(result, true);
+        } else if (success && isUnflaggedRetry(line)) {
+          retryFlagged.set(result, false);
+        }
         return;
       }
       case 'crash': {
@@ -1014,7 +1074,7 @@ export const buildTestSummary = (content) => {
   pending.forEach((queue, runKey) => {
     const [, testName] = JSON.parse(runKey);
     queue.forEach((run) => {
-      recordEntry(
+      const result = recordEntry(
         {
           test: testName,
           group: run.group,
@@ -1028,8 +1088,24 @@ export const buildTestSummary = (content) => {
         },
         runKey,
       );
+      suiteOf.set(result, run.suite);
+      incompleteResults.add(result);
     });
   });
+
+  // Why the last run of a test left it with no result, if it did: the harness
+  // stopped while running it, or before the retry it owed it. A record
+  // flagged `will_retry` with no run after it says so on its own; the end
+  // xpcshell logs for a timeout it will retry is only told from an expected
+  // timeout by its suite never ending.
+  const notFinishedReason = result => {
+    const cut = suiteNeverEnded(suiteOf.get(result) ?? null);
+    if (incompleteResults.has(result)) return cut ? INTERRUPTED : null;
+    if (retryFlagged.has(result)) {
+      return retryFlagged.get(result) || cut ? AWAITING_RETRY : null;
+    }
+    return null;
+  };
 
   const overallCounts = emptyCounts();
   // Per-status counts of every failing entry, tests or not.
@@ -1045,6 +1121,13 @@ export const buildTestSummary = (content) => {
     const testList = Array.from(tests.values()).map((test) => {
       // The "final" status/success is the last run of the test (handles retries).
       const lastResult = test.results[test.results.length - 1];
+      // A test the harness did not finish is not a failure: no line, and a
+      // count of its own.
+      const notFinished = notFinishedReason(lastResult);
+      if (notFinished) {
+        lastResult.notFinished = notFinished;
+        lastResult.success = true;
+      }
       const { status, success } = lastResult;
       // Harness failures and crashes are not tests: they stay out of the test
       // tallies, so "N tests" keeps meaning tests.
@@ -1065,6 +1148,7 @@ export const buildTestSummary = (content) => {
         status,
         success,
         retried: test.results.length > 1,
+        ...(notFinished ? { notFinished } : {}),
       };
     });
 
@@ -1076,6 +1160,8 @@ export const buildTestSummary = (content) => {
     counts: overallCounts,
     realFailCounts: overallRealFailCounts,
     otherFailures,
+    // A suite never ended: something stopped the harness in the middle of it.
+    interrupted: suiteCount > endedSuites.size,
   };
 };
 
@@ -1084,20 +1170,27 @@ export const buildTestSummary = (content) => {
 const knownIntermittentText = ({ status, expected, subtest }) =>
   `${status} (expected ${expected})${subtest ? ` - ${subtest}` : ''}`;
 
+// What the list of tests not finished says of one: what the harness still
+// owed it when it stopped.
+const notFinishedText = ({ status, notFinished }) =>
+  notFinished === AWAITING_RETRY
+    ? `awaiting retry after ${status}`
+    : 'running when the harness stopped';
+
 /**
- * The tests behind the `skipped` and `knownIntermittent` counts of a
- * `buildTestSummary()` result, by group and in the order of the artifact, for
- * the Summary tab to list them. A skipped test comes with the reason its
+ * The tests behind the `skipped`, `knownIntermittent` and `notFinished` counts
+ * of a `buildTestSummary()` result, by group and in the order of the artifact,
+ * for the Summary tab to list them. A skipped test comes with the reason its
  * `test_end` gave, when it gave one; a known intermittent with the statuses
- * that made it one.
+ * that made it one; a test not finished with what the harness still owed it.
  *
  * @param {ReturnType<typeof buildTestSummary>|null} summary
- * @returns {{ skipped: Array<{ name: string, tests: Array<{ name: string, details: string[] }> }>, knownIntermittent: Array<{ name: string, tests: Array<{ name: string, details: string[] }> }> }}
+ * @returns {{ skipped: Array<{ name: string, tests: Array<{ name: string, details: string[] }> }>, knownIntermittent: Array<{ name: string, tests: Array<{ name: string, details: string[] }> }>, notFinished: Array<{ name: string, tests: Array<{ name: string, details: string[] }> }> }}
  */
 export const listTestsByOutcome = (summary) => {
-  const lists = { skipped: [], knownIntermittent: [] };
+  const lists = { skipped: [], knownIntermittent: [], notFinished: [] };
   (summary?.groups || []).forEach((group) => {
-    const tests = { skipped: [], knownIntermittent: [] };
+    const tests = { skipped: [], knownIntermittent: [], notFinished: [] };
     group.tests.forEach((test) => {
       // Not tests, and not counted as such.
       if (test.harness || test.crash) return;
@@ -1116,6 +1209,11 @@ export const listTestsByOutcome = (summary) => {
           name: test.name,
           details: [...new Set(details)],
         });
+      } else if (outcome === 'notFinished') {
+        tests.notFinished.push({
+          name: test.name,
+          details: [notFinishedText(lastResult)],
+        });
       }
     });
     Object.keys(lists).forEach((outcome) => {
@@ -1133,7 +1231,7 @@ export const listTestsByOutcome = (summary) => {
  * reuses BugFiler/InternalIssueFiler but has no Bugzilla suggestion data).
  *
  * @param {ReturnType<typeof buildTestSummary>|null} summary
- * @returns {Array<{ search: string, path_end: ?string, search_terms: string[], logTarget: { texts: string[], time: ?number, after?: string[] }, classicLine?: string, stack?: string, classicStackLines?: string[], bugs: { open_recent: [], all_others: [] } }>}
+ * @returns {Array<{ search: string, path_end: ?string, search_terms: string[], logTarget: { texts: string[], time: ?number, after?: string[] }, primary: boolean, testLine?: boolean, classicLine?: string, stack?: string, classicStackLines?: string[], bugs: { open_recent: [], all_others: [] } }>}
  */
 export const buildFailureSuggestions = (summary) => {
   if (!summary) return [];
@@ -1191,6 +1289,10 @@ export const buildFailureSuggestions = (summary) => {
           primary: index === 0,
           bugs: { open_recent: [], all_others: [] },
         };
+        // A line of a test, which can have many (one per failing subtest): the
+        // Summary tab folds them past the first few. Not a harness error or a
+        // crash.
+        if (!test.harness && !test.crash) suggestion.testLine = true;
         // What the classic Failure Summary shows for this line when that is
         // not `search` itself (a UBSan report), to match the two summaries.
         if (lastResult.classicLine) {
@@ -1552,6 +1654,98 @@ export const withWorkerLines = (failureSuggestions, bugSuggestions) => {
     });
 
   return [...(failureSuggestions || []), ...workerLines];
+};
+
+/**
+ * Most failure lines of one test the Summary tab shows before it folds the
+ * rest.
+ */
+export const MAX_TEST_LINES = 3;
+
+// The line a Python traceback starts with, whatever is printed before it on
+// that line ("Error: Traceback (most recent call last):").
+const TRACEBACK_START_RE = /Traceback \(most recent call last\):\s*$/;
+
+const indentOf = text => text.length - text.trimStart().length;
+
+// Where, in the lines of an error, its tracebacks name their exception: the
+// first line less indented than the frame under "Traceback (most recent call
+// last):". Empty for an error that holds no traceback.
+const exceptionPlaces = lines => {
+  const places = new Set();
+  let inTraceback = false;
+  // The indent of the frames of the traceback being read, known from the line
+  // under its start.
+  let frameIndent = null;
+  lines.forEach(({ suggestion }, place) => {
+    const text = suggestion.search ?? '';
+    if (TRACEBACK_START_RE.test(text)) {
+      inTraceback = true;
+      frameIndent = null;
+    } else if (inTraceback && frameIndent === null) {
+      frameIndent = indentOf(text);
+    } else if (inTraceback && indentOf(text) < frameIndent) {
+      places.add(place);
+      inTraceback = false;
+    }
+  });
+  return places;
+};
+
+/**
+ * The failure lines of the Summary tab by the entry they come from, in order:
+ * a test with the lines of its subtests, a harness error with the rest of its
+ * message, a line of the worker. A test with many failing subtests buries the
+ * other tests, so its lines past the first `limit` are `hidden`, for the tab
+ * to fold; never a single line, which the fold would only replace. A line
+ * with bug suggestions and the line flagged new are what the reader looks
+ * for, and a line read without the ones before it is misread ("Test timed
+ * out" has many causes): the test stays `visible` down to the last of them,
+ * so a fold only holds the end of a test. A harness error that is a traceback
+ * keeps what names it, its first line and the line of each exception, and
+ * folds the frames and anything printed after (a whole log, for some); any
+ * other long error folds as a test does.
+ *
+ * @param {?Array<{ primary?: boolean, testLine?: boolean, bugs?: { open_recent: [], all_others: [] } }>} suggestions
+ * @param {{ limit?: number, newIndex?: number }} [options] `newIndex` is the place in `suggestions` of the line flagged new (see findNewFailureLines).
+ * @returns {Array<{ visible: Array<{ suggestion: object, index: number }>, hidden: Array<{ suggestion: object, index: number }> }>} `index` is the place of the line in `suggestions`.
+ */
+export const groupFailureLines = (
+  suggestions,
+  { limit = MAX_TEST_LINES, newIndex = -1 } = {},
+) => {
+  const entries = [];
+  (suggestions || []).forEach((suggestion, index) => {
+    // The lines of an entry follow its first one, the only one that is not
+    // `primary: false` (see buildFailureSuggestions).
+    if (suggestion.primary !== false || !entries.length) entries.push([]);
+    entries[entries.length - 1].push({ suggestion, index });
+  });
+  const pinned = ({ suggestion, index }) =>
+    index === newIndex ||
+    suggestion.bugs?.open_recent?.length > 0 ||
+    suggestion.bugs?.all_others?.length > 0;
+
+  return entries.map(lines => {
+    const exceptions =
+      lines[0].suggestion.testLine === true ? new Set() : exceptionPlaces(lines);
+    // The frames of a traceback are the stack of one error, not failure lines
+    // of their own: they fold between the lines that name it. Anything else
+    // folds from the line after the last one that has to be read.
+    const lastPinned = lines.reduce(
+      (last, line, place) => (pinned(line) ? place : last),
+      -1,
+    );
+    const hidden = exceptions.size
+      ? lines.filter(
+          (line, place) =>
+            place !== 0 && !exceptions.has(place) && !pinned(line),
+        )
+      : lines.slice(Math.max(limit, lastPinned + 1));
+    if (hidden.length < 2) return { visible: lines, hidden: [] };
+
+    return { visible: lines.filter(line => !hidden.includes(line)), hidden };
+  });
 };
 
 // Exact behavior of the classic Failure Summary's filtering: drop generic
