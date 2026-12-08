@@ -25,10 +25,10 @@ python-dateutil==2.9.0.post0
 django-filter==26.2  # Listed in DEFAULT_FILTER_BACKENDS on settings.py
 django-redis==6.0.0  # Listed in CACHES on settings.py
 
-taskcluster==117.0.0  # import taskcluster
+taskcluster==118.0.0  # import taskcluster
 python-jose[pycryptodome]==3.5.0  # from jose import jwt
 
-PyGithub==2.9.1
+PyGithub==2.11.0
 
 furl==2.1.4  # Imported as furl
 first==2.0.2  # Imported as first
@@ -42,7 +42,7 @@ mozci[cache]==2.4.3
 dockerflow==2026.3.4
 
 # Structured logging to GCP Cloud Logging (task_id/run_id labels)
-google-cloud-logging==3.17.0
+google-cloud-logging==3.17.2
 
 # Measuring noise of perf data
 moz-measure-noise==2.70.0

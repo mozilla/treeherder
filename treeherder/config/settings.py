@@ -275,9 +275,14 @@ LOGGING = {
             "handlers": ["console"],
             "level": "WARNING",
         },
+        # Dockerflow logs one INFO record per request, plus an ERROR record for
+        # an unhandled exception. Keep only the errors: every request is already
+        # logged by the load balancer and nginx (and by runserver locally), and
+        # these mozlog records go to stderr, which Cloud Logging reports as
+        # severity ERROR whatever their level.
         "request.summary": {
             "handlers": ["json"],
-            "level": "DEBUG",
+            "level": "WARNING",
         },
     },
 }
@@ -294,13 +299,6 @@ if GCP_STRUCTURED_LOGGING:
     # Celery's own records otherwise land on stderr as plain text, which Cloud
     # Logging reports as severity ERROR whatever the record's level.
     LOGGING["loggers"]["celery"]["handlers"] = ["gcp_structured"]
-
-if DEBUG:
-    # runserver already logs one line per request (`django.server`), so the
-    # dockerflow request summary only duplicates it, with hostname/agent/version
-    # fields that aren't useful locally. Deployed environments (gunicorn, no
-    # access log) keep it as their request log.
-    LOGGING["loggers"]["request.summary"]["level"] = "WARNING"
 
 # SECURITY
 

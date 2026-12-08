@@ -594,6 +594,30 @@ def test_ordered_subtest_replicates_are_ingested_with_run_numbers(
     assert stored_replicates == list(zip(subtest_replicates, range(1, len(subtest_replicates) + 1)))
 
 
+def test_reingesting_an_artifact_does_not_duplicate_replicates(
+    test_repository, perf_job, sample_perf_artifact
+):
+    # Tasks can upload the same perfherder file more than once (e.g. under both
+    # public/build/ and public/test/), and each copy is ingested.
+    suite = sample_perf_artifact["blob"]["suites"][0]
+    suite["replicates"] = [1.0, 2.0, 3.0]
+    suite["subtests"][0]["replicates"] = [4.0, 5.0]
+    _, submit_datum = _prepare_test_data(sample_perf_artifact)
+
+    store_performance_artifact(perf_job, submit_datum)
+    datum_count = PerformanceDatum.objects.count()
+    store_performance_artifact(perf_job, submit_datum)
+
+    assert PerformanceDatum.objects.count() == datum_count
+    assert sorted(PerformanceDatumReplicate.objects.values_list("value", flat=True)) == [
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+    ]
+
+
 def test_detection_techniques_are_ingested(test_repository, perf_job, sample_perf_artifact):
     suite_techniques = [
         "ttest",

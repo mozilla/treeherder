@@ -8,7 +8,6 @@ from hashlib import sha1
 import newrelic.agent
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.utils import IntegrityError
 
 from treeherder.etl.common import get_guid_root
 from treeherder.model.models import (
@@ -251,16 +250,21 @@ def _load_job(repository, job_datum, push_id):
     except ObjectDoesNotExist:
         job = Job.objects.get(guid=job_guid)
 
-    # add taskcluster metadata if applicable
+    # add taskcluster metadata if applicable. This runs for every pulse message
+    # about the job (pending, running, completed), but only the first one
+    # creates the row. ignore_conflicts (ON CONFLICT DO NOTHING) skips the
+    # rest without the database logging a duplicate-key error for each one.
     if all([k in job_datum for k in ["taskcluster_task_id", "taskcluster_retry_id"]]):
-        try:
-            TaskclusterMetadata.objects.create(
-                job=job,
-                task_id=job_datum["taskcluster_task_id"],
-                retry_id=job_datum["taskcluster_retry_id"],
-            )
-        except IntegrityError:
-            pass
+        TaskclusterMetadata.objects.bulk_create(
+            [
+                TaskclusterMetadata(
+                    job=job,
+                    task_id=job_datum["taskcluster_task_id"],
+                    retry_id=job_datum["taskcluster_retry_id"],
+                )
+            ],
+            ignore_conflicts=True,
+        )
 
     # Update job with any data that would have changed
     Job.objects.filter(id=job.id).update(
@@ -396,13 +400,18 @@ def _schedule_log_parsing(job, job_logs, result, repository):
 def _schedule_perfherder_ingest(job, job_logs):
     from treeherder.perf.tasks import ingest_perfherder_data
 
-    for job_log in job_logs:
-        if job_log.status != JobLog.PENDING:
-            continue
-
-        job_log_name = job_log.name.replace("-", "_")
-        if job_log_name.startswith("perfherder_data"):
-            ingest_perfherder_data.apply_async(queue="perf_ingest", args=[job.id, [job_log.id]])
+    # Ingest all of a job's perfherder artifacts in one task, one after another.
+    # Tasks can upload the same file more than once (e.g. under both
+    # public/build/ and public/test/); in separate tasks the copies were
+    # ingested concurrently and raced on PerformanceDatum's unique key.
+    job_log_ids = [
+        job_log.id
+        for job_log in job_logs
+        if job_log.status == JobLog.PENDING
+        and job_log.name.replace("-", "_").startswith("perfherder_data")
+    ]
+    if job_log_ids:
+        ingest_perfherder_data.apply_async(queue="perf_ingest", args=[job.id, job_log_ids])
 
 
 def store_job_data(repository, original_data):

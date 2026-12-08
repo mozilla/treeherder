@@ -258,7 +258,9 @@ def _load_perf_datum(job: Job, perf_datum: dict):
                 MultiCommitDatum.objects.create(perf_datum=suite_datum)
 
             replicates = suite.get("replicates", [])
-            if replicates and len(replicates) > 0:
+            # only for a new datum: re-ingesting the same data (e.g. a task
+            # that uploads the same perfherder file twice) would duplicate them
+            if datum_created and replicates:
                 _store_replicates(suite_datum, replicates, suite.get("orderedTrials"))
 
             if _suite_should_alert_based_on(signature, job, datum_created):
@@ -339,7 +341,7 @@ def _load_perf_datum(job: Job, perf_datum: dict):
             )
 
             replicates = subtest.get("replicates", [])
-            if replicates and len(replicates) > 0:
+            if datum_created and replicates:
                 _store_replicates(subtest_datum, replicates, subtest.get("orderedTrials"))
 
             if subtest_datum.should_mark_as_multi_commit(is_multi_commit, datum_created):

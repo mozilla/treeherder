@@ -18,6 +18,7 @@ from _pytest.monkeypatch import MonkeyPatch
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.management import call_command
+from django.db import connection
 
 # Importing this module registers the ``setting_changed`` receiver that resets
 # Django's cache handler when ``settings.CACHES`` changes (see pytest_configure).
@@ -152,6 +153,20 @@ def no_current_event_loop():
     this fixture catch such regressions on every supported interpreter.
     """
     asyncio.set_event_loop(None)
+
+
+@pytest.fixture
+def restore_group_status_id_seq(django_db_blocker):
+    """Put group_status_id_seq back after a test moves it. setval() is not
+    transactional, so test rollback does not undo it and a sequence left at
+    INT_MAX breaks later GroupStatus inserts in tests that don't reset
+    sequences."""
+    yield
+    with django_db_blocker.unblock(), connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT setval('group_status_id_seq', "
+            "COALESCE((SELECT MAX(id) FROM group_status), 0) + 1, false)"
+        )
 
 
 @pytest.fixture

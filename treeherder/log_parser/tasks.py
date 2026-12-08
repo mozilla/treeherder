@@ -95,7 +95,11 @@ def parse_logs(job_id, job_log_ids, priority):
 def store_failure_lines(job_log):
     """Store the failure lines from a log corresponding to the structured
     errorsummary file."""
-    logger.info("Running store_failure_lines for job %s", job_log.job.id)
+    job_log.parse_attempts += 1
+    job_log.save()
+    logger.info(
+        f"Downloading/parsing structured log (attempt {job_log.parse_attempts}) for log {job_log.id}"
+    )
     failureline.store_failure_lines(job_log)
     intermittents.check_and_mark_intermittent(job_log.job.id)
 
