@@ -2,11 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faAngleDown,
-  faAngleUp,
-  faSpinner,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown, faAngleUp } from '@fortawesome/free-solid-svg-icons';
 
 import {
   buildFailureSuggestions,
@@ -27,6 +23,7 @@ import BugFiler from '../../../../shared/BugFiler';
 import InternalIssueFiler from '../../../../shared/InternalIssueFiler';
 import ListItem from '../../../../shared/tabs/failureSummary/ListItem';
 import SuggestionsListItem from '../../../../shared/tabs/failureSummary/SuggestionsListItem';
+import TabPlaceholder from '../TabPlaceholder';
 
 import NewFailuresMessage from './NewFailuresMessage';
 import SummaryItem from './SummaryItem';
@@ -75,6 +72,7 @@ OutcomeCount.propTypes = {
 };
 
 const SummaryTab = ({
+  panelLoading = false,
   summary = null,
   summaryLoading = false,
   summaryError = null,
@@ -276,186 +274,188 @@ const SummaryTab = ({
   const jobLogsAllParsed =
     logs.length > 0 && logs.every((jlu) => jlu.parse_status !== 'pending');
 
+  // What the tab shows comes from three loads: the job, its summary artifact
+  // and its bug suggestions. Rendering them as they land makes the tab change
+  // several times over for one job (a line saying there is no summary, then
+  // the summary, then its bugs and the classic section), so a placeholder
+  // stands for all of it until the last one is in.
+  const loading = panelLoading || summaryLoading || bugSuggestionsLoading;
+
   return (
     <div id="summary-tab" role="region" aria-label="Summary">
-      {!!summary && (
-        <p className="failure-summary-line-empty mb-0">
-          <strong>{summary.counts.total}</strong> tests:{' '}
-          <span className="text-success">
-            {summary.counts.passed || 0} passed
-          </span>
-          {', '}
-          <span className={failedCount ? 'text-danger' : ''}>
-            {failedCount} failed
-          </span>
-          {', '}
-          {/* Always rendered, zero included, so the row keeps one shape. */}
-          {outcomeCount(OUTCOME_LISTS[0])}
-          {summary.counts.knownIntermittent > 0 && (
-            <>
-              {', '}
-              {outcomeCount(OUTCOME_LISTS[1])}
-            </>
-          )}
-          {otherFailures > 0 && (
-            <>
-              {', '}
-              <span className="text-muted">
-                {otherFailures} other {otherFailures === 1 ? 'error' : 'errors'}
+      {/* The placeholder and the content take turns in one slot, so the
+          filers below keep their place, and what is typed in them, when the
+          summary loads again (the job went from running to completed). */}
+      {loading ? (
+        <TabPlaceholder />
+      ) : (
+        <>
+          {!!summary && (
+            <p className="failure-summary-line-empty mb-0">
+              <strong>{summary.counts.total}</strong> tests:{' '}
+              <span className="text-success">
+                {summary.counts.passed || 0} passed
               </span>
-            </>
-          )}
-        </p>
-      )}
-      <ul className="list-unstyled w-100 h-100 mb-0 overflow-auto text-small font-size-11">
-        {openOutcomeList && (
-          <li>
-            <TestOutcomeList
-              id={OUTCOME_LIST_ID}
-              title={`${openOutcomeList.title} (${summary.counts[openOutcomeList.outcome]})`}
-              groups={outcomeLists[openOutcomeList.outcome]}
-            />
-          </li>
-        )}
-        {summaryError && <ListItem text={summaryError} />}
-
-        {!bugSuggestionsLoading &&
-          !jobLogsAllParsed &&
-          logs.map((jobLog) => (
-            <li key={jobLog.id}>
-              <p className="failure-summary-line-empty mb-0">
-                Log parsing in progress.
-                <br />
-                <a
-                  title="Open the raw log in a new window"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  href={jobLog.url}
-                >
-                  The raw log
-                </a>{' '}
-                is available. This panel will automatically recheck every 5
-                seconds.
-              </p>
-            </li>
-          ))}
-
-        {!bugSuggestionsLoading && logParseStatus === 'failed' && (
-          <ListItem text="Log parsing failed.  Unable to generate failure summary." />
-        )}
-
-        {!bugSuggestionsLoading && logParseStatus === 'skipped-size' && (
-          <ListItem text="Log parsing was skipped since the log exceeds the size limit." />
-        )}
-
-        {!bugSuggestionsLoading && !logs.length && (
-          <ListItem
-            text={`No logs yet available for this ${getResultState(
-              selectedJob,
-            )} job.`}
-          />
-        )}
-
-        {!summaryLoading && !summaryError && suggestions.length === 0 && (
-          <ListItem
-            text={
-              summary
-                ? 'No failures found in the summary.'
-                : 'No summary artifact for this job.'
-            }
-          />
-        )}
-        {newSummaryFailures.count > 0 && (
-          <li>
-            <NewFailuresMessage count={newSummaryFailures.count} />
-          </li>
-        )}
-        {suggestions.map((suggestion, index) => (
-          <SummaryItem
-            key={`${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
-            suggestion={suggestion}
-            showNewButton={index === newSummaryFailures.firstIndex}
-            toggleBugFiler={fileBug}
-            toggleInternalIssueFiler={fileInternalIssue}
-            selectedJob={selectedJob}
-            jobDetails={jobDetails}
-            currentRepo={currentRepo}
-            addBug={addBug}
-          />
-        ))}
-        {hasClassicLines && (
-          <li className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}>
-            {classicFoldable && (
-              <h3 className="font-size-12 mb-0">
-                <Button
-                  variant="link"
-                  className="failure-summary-line-empty p-0 fw-bold text-decoration-none"
-                  onClick={() => setShowClassic(!classicOpen)}
-                  aria-expanded={classicOpen}
-                  aria-controls="classic-failure-summary"
-                >
-                  <FontAwesomeIcon
-                    icon={classicOpen ? faAngleUp : faAngleDown}
-                    className="me-2"
-                  />
-                  Failure Summary (classic)
-                  {classicOnlyCount > 0 && (
-                    <span className="fw-normal text-muted ms-2">
-                      {`${classicOnlyCount} ${
-                        classicOnlyCount === 1 ? 'line' : 'lines'
-                      } not shown above`}
-                    </span>
-                  )}
-                </Button>
-              </h3>
-            )}
-            <div id="classic-failure-summary">
-              {classicOpen && (
+              {', '}
+              <span className={failedCount ? 'text-danger' : ''}>
+                {failedCount} failed
+              </span>
+              {', '}
+              {/* Always rendered, zero included, so the row keeps one shape. */}
+              {outcomeCount(OUTCOME_LISTS[0])}
+              {summary.counts.knownIntermittent > 0 && (
                 <>
-                  {classicFoldable && divergence.diverged && (
-                    <p className="failure-summary-line-empty text-muted mb-0">
-                      The classic failure summary below differs from the summary
-                      above.
-                    </p>
-                  )}
-                  <NewFailuresMessage count={newClassicFailures.count} />
-                  <ul className="list-unstyled w-100 mb-0">
-                    {(bugSuggestions || []).map((suggestion, index) => (
-                      <SuggestionsListItem
-                        key={`classic-${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
-                        index={index}
-                        suggestion={suggestion}
-                        showNewButton={index === newClassicFailures.firstIndex}
-                        toggleBugFiler={() => fileBug(suggestion)}
-                        toggleInternalIssueFiler={() =>
-                          fileInternalIssue(suggestion)
-                        }
-                        selectedJob={selectedJob}
-                        addBug={addBug}
-                        currentRepo={currentRepo}
-                        jobDetails={jobDetails}
-                      />
-                    ))}
-                  </ul>
+                  {', '}
+                  {outcomeCount(OUTCOME_LISTS[1])}
                 </>
               )}
-            </div>
-          </li>
-        )}
+              {otherFailures > 0 && (
+                <>
+                  {', '}
+                  <span className="text-muted">
+                    {otherFailures} other {otherFailures === 1 ? 'error' : 'errors'}
+                  </span>
+                </>
+              )}
+            </p>
+          )}
+          <ul className="list-unstyled w-100 h-100 mb-0 overflow-auto text-small font-size-11">
+            {openOutcomeList && (
+              <li>
+                <TestOutcomeList
+                  id={OUTCOME_LIST_ID}
+                  title={`${openOutcomeList.title} (${summary.counts[openOutcomeList.outcome]})`}
+                  groups={outcomeLists[openOutcomeList.outcome]}
+                />
+              </li>
+            )}
+            {summaryError && <ListItem text={summaryError} />}
 
-        {summaryLoading && (
-          <div className="overlay">
-            <div>
-              <FontAwesomeIcon
-                icon={faSpinner}
-                pulse
-                className="th-spinner-lg"
-                title="Loading..."
+            {!jobLogsAllParsed &&
+              logs.map((jobLog) => (
+                <li key={jobLog.id}>
+                  <p className="failure-summary-line-empty mb-0">
+                    Log parsing in progress.
+                    <br />
+                    <a
+                      title="Open the raw log in a new window"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      href={jobLog.url}
+                    >
+                      The raw log
+                    </a>{' '}
+                    is available. This panel will automatically recheck every 5
+                    seconds.
+                  </p>
+                </li>
+              ))}
+
+            {logParseStatus === 'failed' && (
+              <ListItem text="Log parsing failed.  Unable to generate failure summary." />
+            )}
+
+            {logParseStatus === 'skipped-size' && (
+              <ListItem text="Log parsing was skipped since the log exceeds the size limit." />
+            )}
+
+            {!logs.length && (
+              <ListItem
+                text={`No logs yet available for this ${getResultState(
+                  selectedJob,
+                )} job.`}
               />
-            </div>
-          </div>
-        )}
-      </ul>
+            )}
+
+            {!summaryError && suggestions.length === 0 && (
+              <ListItem
+                text={
+                  summary
+                    ? 'No failures found in the summary.'
+                    : 'No summary artifact for this job.'
+                }
+              />
+            )}
+            {newSummaryFailures.count > 0 && (
+              <li>
+                <NewFailuresMessage count={newSummaryFailures.count} />
+              </li>
+            )}
+            {suggestions.map((suggestion, index) => (
+              <SummaryItem
+                key={`${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
+                suggestion={suggestion}
+                showNewButton={index === newSummaryFailures.firstIndex}
+                toggleBugFiler={fileBug}
+                toggleInternalIssueFiler={fileInternalIssue}
+                selectedJob={selectedJob}
+                jobDetails={jobDetails}
+                currentRepo={currentRepo}
+                addBug={addBug}
+              />
+            ))}
+            {hasClassicLines && (
+              <li className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}>
+                {classicFoldable && (
+                  <h3 className="font-size-12 mb-0">
+                    <Button
+                      variant="link"
+                      className="failure-summary-line-empty p-0 fw-bold text-decoration-none"
+                      onClick={() => setShowClassic(!classicOpen)}
+                      aria-expanded={classicOpen}
+                      aria-controls="classic-failure-summary"
+                    >
+                      <FontAwesomeIcon
+                        icon={classicOpen ? faAngleUp : faAngleDown}
+                        className="me-2"
+                      />
+                      Failure Summary (classic)
+                      {classicOnlyCount > 0 && (
+                        <span className="fw-normal text-muted ms-2">
+                          {`${classicOnlyCount} ${
+                            classicOnlyCount === 1 ? 'line' : 'lines'
+                          } not shown above`}
+                        </span>
+                      )}
+                    </Button>
+                  </h3>
+                )}
+                <div id="classic-failure-summary">
+                  {classicOpen && (
+                    <>
+                      {classicFoldable && divergence.diverged && (
+                        <p className="failure-summary-line-empty text-muted mb-0">
+                          The classic failure summary below differs from the summary
+                          above.
+                        </p>
+                      )}
+                      <NewFailuresMessage count={newClassicFailures.count} />
+                      <ul className="list-unstyled w-100 mb-0">
+                        {(bugSuggestions || []).map((suggestion, index) => (
+                          <SuggestionsListItem
+                            key={`classic-${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
+                            index={index}
+                            suggestion={suggestion}
+                            showNewButton={index === newClassicFailures.firstIndex}
+                            toggleBugFiler={() => fileBug(suggestion)}
+                            toggleInternalIssueFiler={() =>
+                              fileInternalIssue(suggestion)
+                            }
+                            selectedJob={selectedJob}
+                            addBug={addBug}
+                            currentRepo={currentRepo}
+                            jobDetails={jobDetails}
+                          />
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              </li>
+            )}
+          </ul>
+        </>
+      )}
       {isBugFilerOpen && (
         <BugFiler
           isOpen={isBugFilerOpen}
@@ -488,6 +488,7 @@ const SummaryTab = ({
 };
 
 SummaryTab.propTypes = {
+  panelLoading: PropTypes.bool,
   summary: PropTypes.shape({}),
   summaryLoading: PropTypes.bool,
   summaryError: PropTypes.string,

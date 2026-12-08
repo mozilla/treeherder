@@ -8,10 +8,19 @@ import {
 
 import TabsPanel from '../../../../../ui/job-view/details/tabs/TabsPanel';
 
-jest.mock('../../../../../ui/job-view/details/tabs/summaryTab/SummaryTab', () => ({
-  __esModule: true,
-  default: () => null,
-}));
+// Stands in for the Summary tab, and says whether it was told the job is
+// still loading.
+jest.mock(
+  '../../../../../ui/job-view/details/tabs/summaryTab/SummaryTab',
+  () => ({
+    __esModule: true,
+    default: ({ panelLoading = false }) =>
+      require('react').createElement('div', {
+        'data-testid': 'summary-tab',
+        'data-loading': String(panelLoading),
+      }),
+  }),
+);
 jest.mock('../../../../../ui/shared/JobArtifacts', () => ({
   __esModule: true,
   default: () => null,
@@ -172,5 +181,149 @@ describe('TabsPanel summary tab', () => {
     expect(
       screen.getByRole('tab', { name: 'Artifacts and Debugging Tools' }),
     ).toHaveAttribute('aria-selected', 'true');
+  });
+
+  describe('while the job is loading', () => {
+    const successJob = { ...selectedJob, resultStatus: 'success' };
+    const perfJobDetail = [{ title: 'tp5', value: 12 }];
+    const tabNames = () =>
+      screen.getAllByRole('tab').map(tab => tab.textContent);
+
+    const loadingProps = (job = successJob) => ({
+      selectedJob: job,
+      // What the push list knows of the job stands in for the full job.
+      selectedJobFull: job,
+      panelLoading: true,
+      jobDetails: [],
+    });
+    const loadedProps = (job = successJob) => ({
+      selectedJob: job,
+      selectedJobFull: { ...job },
+      panelLoading: false,
+      perfJobDetail,
+      testGroups: ['dom/tests/browser.toml'],
+    });
+    const tabsPanel = props => (
+      <TabsPanel
+        currentRepo={currentRepo}
+        jobDetails={makeJobDetails()}
+        classifications={[]}
+        classificationMap={{}}
+        bugs={[]}
+        togglePinBoardVisibility={() => {}}
+        jobLogUrls={[]}
+        logParseStatus="parsed"
+        {...props}
+      />
+    );
+
+    it('shows the four tabs every job has, over a placeholder', () => {
+      render(tabsPanel(loadingProps()));
+
+      expect(tabNames()).toEqual([
+        'Summary',
+        'Artifacts and Debugging Tools',
+        'Annotations',
+        'Similar Jobs',
+      ]);
+      expect(
+        screen.getByRole('status', { name: 'Loading' }),
+      ).toBeInTheDocument();
+    });
+
+    it('shows the placeholder under every tab but Summary, which has its own', () => {
+      render(tabsPanel(loadingProps()));
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Annotations' }));
+      expect(
+        screen.getByRole('status', { name: 'Loading' }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Similar Jobs' }));
+      expect(
+        screen.getByRole('status', { name: 'Loading' }),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
+      expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
+      expect(screen.getByTestId('summary-tab')).toHaveAttribute(
+        'data-loading',
+        'true',
+      );
+    });
+
+    it('adds the Performance and Test Groups tabs once the job is loaded', () => {
+      const { rerender } = render(tabsPanel(loadingProps()));
+
+      rerender(tabsPanel(loadedProps()));
+
+      expect(tabNames()).toEqual([
+        'Summary',
+        'Artifacts and Debugging Tools',
+        'Annotations',
+        'Similar Jobs',
+        'Performance',
+        'Test Groups',
+      ]);
+      expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
+    });
+
+    it('opens the Performance tab of a job that turns out to have one', () => {
+      const { rerender } = render(tabsPanel(loadingProps()));
+
+      rerender(tabsPanel(loadedProps()));
+
+      expect(screen.getByRole('tab', { name: 'Performance' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it('stays on the tab the user picked when the Performance tab arrives', () => {
+      const { rerender } = render(tabsPanel(loadingProps()));
+      fireEvent.click(screen.getByRole('tab', { name: 'Annotations' }));
+
+      rerender(tabsPanel(loadedProps()));
+
+      expect(screen.getByRole('tab', { name: 'Annotations' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it('goes back to the default tab for the next job, whatever was picked', () => {
+      const { rerender } = render(tabsPanel(loadingProps()));
+      fireEvent.click(screen.getByRole('tab', { name: 'Annotations' }));
+      rerender(tabsPanel(loadedProps()));
+
+      const failedJob = { ...selectedJob, id: 2 };
+      rerender(tabsPanel(loadingProps(failedJob)));
+
+      expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it.each([
+      ['served from the cache', false],
+      ['loaded again', true],
+    ])(
+      'opens a job selected again on its default tab, not on the tab picked the last time (%s)',
+      (name, loadsAgain) => {
+        const { rerender } = render(tabsPanel(loadedProps()));
+        fireEvent.click(screen.getByRole('tab', { name: 'Annotations' }));
+
+        // Another job, which has no Performance tab.
+        const otherJob = { ...successJob, id: 2 };
+        rerender(tabsPanel({ ...loadedProps(otherJob), perfJobDetail: [] }));
+        if (loadsAgain) rerender(tabsPanel(loadingProps()));
+        rerender(tabsPanel(loadedProps()));
+
+        expect(
+          screen.getByRole('tab', { name: 'Performance' }),
+        ).toHaveAttribute('aria-selected', 'true');
+      },
+    );
   });
 });

@@ -5,11 +5,19 @@ import { faStar as faStarRegular } from '@fortawesome/free-regular-svg-icons';
 import { faStar as faStarSolid } from '@fortawesome/free-solid-svg-icons';
 
 import { getBugUrl } from '../../../helpers/url';
+import PendingValue from '../../../shared/PendingValue';
 import RevisionLinkify from '../../../shared/RevisionLinkify';
 import { longDateFormat } from '../../../helpers/display';
 
 export default function ClassificationsPanel(props) {
-  const { classification, job, bugs, currentRepo, classificationMap } = props;
+  const {
+    classification,
+    job,
+    bugs,
+    currentRepo,
+    classificationMap,
+    loading = false,
+  } = props;
 
   const failureId = classification.failure_classification_id;
   const icon = failureId === 7 ? faStarRegular : faStarSolid;
@@ -38,7 +46,7 @@ export default function ClassificationsPanel(props) {
           </a>
         )}
       </li>
-      {classification.text.length > 0 && (
+      {classification.text?.length > 0 && (
         <li className="ms-1">
           <em>
             <RevisionLinkify repo={currentRepo}>
@@ -48,12 +56,18 @@ export default function ClassificationsPanel(props) {
         </li>
       )}
       <li className="revision-comment ms-1">
-        {new Date(classification.created).toLocaleString(
-          'en-US',
-          longDateFormat,
+        {loading ? (
+          <PendingValue />
+        ) : (
+          new Date(classification.created).toLocaleString(
+            'en-US',
+            longDateFormat,
+          )
         )}
       </li>
-      <li className="revision-comment ms-1">{classification.who}</li>
+      <li className="revision-comment ms-1">
+        {loading ? <PendingValue /> : classification.who}
+      </li>
     </React.Fragment>
   );
 }
@@ -64,4 +78,7 @@ ClassificationsPanel.propTypes = {
   classificationMap: PropTypes.shape({}).isRequired,
   job: PropTypes.shape({}).isRequired,
   bugs: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
+  // Only the kind of classification is known (from the job of the push
+  // list): who classified it and when hold their place until loaded.
+  loading: PropTypes.bool,
 };

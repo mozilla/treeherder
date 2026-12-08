@@ -8,8 +8,20 @@ import { toDateStr } from '../helpers/display';
 import { checkRootUrl } from '../taskcluster-auth-callback/constants';
 
 import Clipboard from './Clipboard';
+import PendingValue from './PendingValue';
 
-const getTimeFields = function getTimeFields(job) {
+const getTimeFields = function getTimeFields(job, partial) {
+  if (partial) {
+    // No timestamp to tell the rows from. The state of the job tells which
+    // ones it will have once loaded.
+    return [
+      'Requested',
+      ...(job.state !== 'pending' ? ['Started'] : []),
+      ...(job.state === 'completed' ? ['Ended'] : []),
+      'Duration',
+    ].map(title => ({ title, pending: true }));
+  }
+
   // time fields to show in detail panel, but that should be grouped together
   const {
     end_timestamp: endTimestamp,
@@ -40,6 +52,10 @@ const getTimeFields = function getTimeFields(job) {
 
 export default class JobInfo extends React.PureComponent {
   renderFieldValue(field) {
+    if (field.pending) {
+      return <PendingValue />;
+    }
+
     if (field.url) {
       return (
         <a
@@ -74,6 +90,7 @@ export default class JobInfo extends React.PureComponent {
       extraFields = [],
       showJobFilters = true,
       currentRepo = null,
+      partial = false,
     } = this.props;
     const {
       searchStr,
@@ -84,10 +101,14 @@ export default class JobInfo extends React.PureComponent {
       build_os: buildOs,
       submit_timestamp: submitTimestamp,
     } = job;
-    const timeFields = getTimeFields(job);
+    const timeFields = getTimeFields(job, partial);
 
     return (
-      <ul id="job-info" className="list-unstyled ms-1 fs-80">
+      <ul
+        id="job-info"
+        className="list-unstyled ms-1 fs-80"
+        aria-busy={partial || undefined}
+      >
         <>
           <strong>Job: </strong>
           {showJobFilters ? (
@@ -121,19 +142,23 @@ export default class JobInfo extends React.PureComponent {
             <Clipboard description="task ID" text={taskId} />
           </li>
         )}
-        {taskId && job.taskQueueId && (
+        {taskId && (job.taskQueueId || partial) && (
           <li>
             <strong>Task Queue: </strong>
-            <span>{job.taskQueueId}</span>
+            {partial ? <PendingValue /> : <span>{job.taskQueueId}</span>}
           </li>
         )}
         <li>
           <strong>Build: </strong>
-          <span>
-            {[buildArchitecture, buildPlatform, buildOs]
-              .filter((val) => val && val !== '-')
-              .join(' ')}
-          </span>
+          {partial ? (
+            <PendingValue />
+          ) : (
+            <span>
+              {[buildArchitecture, buildPlatform, buildOs]
+                .filter(val => val && val !== '-')
+                .join(' ')}
+            </span>
+          )}
         </li>
         <li>
           <strong>Job name: </strong>
@@ -186,4 +211,8 @@ JobInfo.propTypes = {
   ),
   showJobFilters: PropTypes.bool,
   currentRepo: PropTypes.shape({}),
+  // The job is the one of the push list, standing in while the job itself is
+  // loading: it has no build, no task queue and no timestamp. Their rows hold
+  // their place rather than showing values made up from the missing fields.
+  partial: PropTypes.bool,
 };

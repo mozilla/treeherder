@@ -24,6 +24,7 @@ import PerformanceTab from './PerformanceTab';
 import AnnotationsTab from './AnnotationsTab';
 import SimilarJobsTab from './SimilarJobsTab';
 import SummaryTab from './summaryTab/SummaryTab';
+import TabPlaceholder from './TabPlaceholder';
 
 const getTabNames = ({ showPerf }) => {
   // The order in here has to match the order within the render method
@@ -52,6 +53,7 @@ const getDefaultTabIndex = (status, { showPerf }) => {
 };
 
 const TabsPanel = ({
+  panelLoading = false,
   jobArtifactsLoading = false,
   jobDetails,
   jobLogUrls = [],
@@ -105,6 +107,16 @@ const TabsPanel = ({
       : 0,
   );
 
+  // The job whose tab the user chose themselves, by a click or a shortcut.
+  const [pickedTabJobId, setPickedTabJobId] = useState(null);
+  const pickTab = useCallback(
+    index => {
+      setTabIndex(index);
+      setPickedTabJobId(selectedJob?.id ?? null);
+    },
+    [selectedJob?.id],
+  );
+
   // Reset to the default tab whenever the job or the set of visible tabs
   // changes. This is derived during render (not in an effect) so the selected
   // tab is always consistent with the rendered tabs within a single commit —
@@ -114,8 +126,18 @@ const TabsPanel = ({
   const [prevDefaultTabKey, setPrevDefaultTabKey] = useState(defaultTabKey);
   if (defaultTabKey !== prevDefaultTabKey) {
     setPrevDefaultTabKey(defaultTabKey);
-    if (selectedJob) {
-      setTabIndex(getDefaultTabIndex(selectedJob.resultStatus, { showPerf }));
+    // The Performance tab shows up once the job is loaded. It is the default
+    // tab of a job that has one, but not worth pulling the user away from a
+    // tab they chose for this job while it was loading. The tabs before it
+    // keep their index, so the choice still points at the same tab.
+    const keepPickedTab = selectedJob?.id === pickedTabJobId && showPerf;
+    if (!keepPickedTab) {
+      // The choice is dropped with it: it holds while the job stays selected,
+      // not for the next time the job is opened.
+      setPickedTabJobId(null);
+      if (selectedJob) {
+        setTabIndex(getDefaultTabIndex(selectedJob.resultStatus, { showPerf }));
+      }
     }
   }
 
@@ -240,13 +262,16 @@ const TabsPanel = ({
     const tabCount = getTabNames({
       showPerf: !!perfJobDetail.length,
     }).length;
-    setTabIndex(nextIndex < tabCount ? nextIndex : 0);
-  }, [tabIndex, perfJobDetail]);
+    pickTab(nextIndex < tabCount ? nextIndex : 0);
+  }, [tabIndex, perfJobDetail, pickTab]);
 
-  const handleOverflowTabClick = useCallback((newTabIndex) => {
-    setTabIndex(newTabIndex);
-    setDropdownShow(false);
-  }, []);
+  const handleOverflowTabClick = useCallback(
+    newTabIndex => {
+      pickTab(newTabIndex);
+      setDropdownShow(false);
+    },
+    [pickTab],
+  );
 
   // Effect for setting up event listeners and resize observer
   useEffect(() => {
@@ -279,7 +304,7 @@ const TabsPanel = ({
         <Tabs
           selectedTabClassName="selected-tab"
           selectedIndex={tabIndex}
-          onSelect={setTabIndex}
+          onSelect={pickTab}
         >
           <div className="tab-headers-wrapper" ref={tabListRef}>
             <TabList className="tab-headers">
@@ -413,6 +438,7 @@ const TabsPanel = ({
             <SummaryTab
               // Reset the tab's modal state when another job is selected.
               key={selectedJobFull?.id}
+              panelLoading={panelLoading}
               summary={summary}
               summaryLoading={summaryLoading}
               summaryError={summaryError}
@@ -429,28 +455,44 @@ const TabsPanel = ({
               lineBugSuggestions={lineBugSuggestions}
             />
           </TabPanel>
+          {/* While the job is loading, a placeholder stands for the content
+              of these tabs: they would show an empty list, or go and fetch
+              with a job that is not loaded yet. The Summary tab, mounted
+              above, shows the same placeholder itself. */}
           <TabPanel>
-            <JobArtifacts
-              jobDetails={jobDetails}
-              jobArtifactsLoading={jobArtifactsLoading}
-              repoName={currentRepo.name}
-              selectedJob={selectedJobFull}
-            />
+            {panelLoading ? (
+              <TabPlaceholder />
+            ) : (
+              <JobArtifacts
+                jobDetails={jobDetails}
+                jobArtifactsLoading={jobArtifactsLoading}
+                repoName={currentRepo.name}
+                selectedJob={selectedJobFull}
+              />
+            )}
           </TabPanel>
           <TabPanel>
-            <AnnotationsTab
-              classificationMap={classificationMap}
-              classifications={classifications}
-              bugs={bugs}
-              selectedJobFull={selectedJobFull}
-            />
+            {panelLoading ? (
+              <TabPlaceholder />
+            ) : (
+              <AnnotationsTab
+                classificationMap={classificationMap}
+                classifications={classifications}
+                bugs={bugs}
+                selectedJobFull={selectedJobFull}
+              />
+            )}
           </TabPanel>
           <TabPanel>
-            <SimilarJobsTab
-              repoName={currentRepo?.name}
-              classificationMap={classificationMap}
-              selectedJobFull={selectedJobFull}
-            />
+            {panelLoading ? (
+              <TabPlaceholder />
+            ) : (
+              <SimilarJobsTab
+                repoName={currentRepo?.name}
+                classificationMap={classificationMap}
+                selectedJobFull={selectedJobFull}
+              />
+            )}
           </TabPanel>
           {showPerf && (
             <TabPanel>
@@ -479,6 +521,7 @@ const TabsPanel = ({
 TabsPanel.propTypes = {
   classificationMap: PropTypes.shape({}).isRequired,
   jobDetails: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
+  panelLoading: PropTypes.bool,
   jobArtifactsLoading: PropTypes.bool,
   classifications: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
   togglePinBoardVisibility: PropTypes.func.isRequired,
