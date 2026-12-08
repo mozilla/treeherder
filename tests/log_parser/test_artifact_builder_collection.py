@@ -1,14 +1,17 @@
 import pytest
-import requests
 import responses
 
 from tests.test_utils import add_log_response
+from treeherder.log_parser import artifactbuildercollection
 from treeherder.log_parser.artifactbuildercollection import (
     MAX_DOWNLOAD_SIZE_IN_BYTES,
     ArtifactBuilderCollection,
     LogSizeError,
 )
-from treeherder.log_parser.artifactbuilders import LogViewerArtifactBuilder
+from treeherder.log_parser.artifactbuilders import (
+    ArtifactBuilderBase,
+    LogViewerArtifactBuilder,
+)
 
 
 def test_builders_as_list():
@@ -73,22 +76,51 @@ def test_log_download_size_limit():
         lpc.parse()
 
 
+def _serve(url, body, **headers):
+    responses.add(responses.GET, url, body=body, adding_headers=headers or None)
+
+
 @responses.activate
-def test_parse_uses_large_iter_lines_chunk(monkeypatch):
-    """`iter_lines()` with its default 512-byte chunk is quadratic on long lines,
-    so the log must be streamed with the shared large chunk size."""
-    from treeherder.utils.http import ITER_LINES_CHUNK_SIZE
+def test_parse_cuts_long_lines_to_what_builders_use():
+    """A line of many MB is never held whole, and the error in it is still found."""
+    url = "http://foo.tld/long-line.log"
+    long_line = b"TEST-UNEXPECTED-FAIL | test_x.js | " + b"x" * (8 * 1024 * 1024)
+    _serve(url, b"first line\n" + long_line + b"\nlast line\n")
 
-    seen = {}
-    original = requests.Response.iter_lines
+    lpc = ArtifactBuilderCollection(url)
+    lpc.parse()
 
-    def spy(self, *args, **kwargs):
-        seen.update(kwargs)
-        return original(self, *args, **kwargs)
+    (error,) = lpc.artifacts["text_log_summary"]["errors"]
+    assert error["linenumber"] == 1  # line numbers count from 0
+    assert len(error["line"]) <= ArtifactBuilderBase.MAX_LINE_LENGTH
+    assert error["line"].startswith("TEST-UNEXPECTED-FAIL | test_x.js | xxx")
 
-    monkeypatch.setattr(requests.Response, "iter_lines", spy)
-    url = add_log_response("win-aarch64-build.txt.gz")
 
-    ArtifactBuilderCollection(url).parse()
+@responses.activate
+def test_parse_counts_crlf_lines_like_the_log_viewer(monkeypatch):
+    """A "\\r\\n" split across two reads must not add an empty line, which shifted
+    error line numbers away from the ones the log viewer shows."""
+    from treeherder.utils import line_stream
 
-    assert seen == {"chunk_size": ITER_LINES_CHUNK_SIZE}
+    url = "http://foo.tld/crlf.log"
+    body = b"".join(b"line %d\r\n" % n for n in range(1, 200)) + b"TEST-UNEXPECTED-FAIL | x\r\n"
+    _serve(url, body)
+    monkeypatch.setattr(line_stream, "CHUNK_SIZE", 7)
+
+    lpc = ArtifactBuilderCollection(url)
+    lpc.parse()
+
+    (error,) = lpc.artifacts["text_log_summary"]["errors"]
+    assert error["linenumber"] == 199  # line numbers count from 0
+
+
+@responses.activate
+def test_parse_skips_logs_over_the_decompressed_limit(monkeypatch):
+    """Without a Content-Length the download limit can't apply, so the
+    decompressed size is limited as the log is read."""
+    url = "http://foo.tld/no-content-length.log"
+    _serve(url, b"line\n" * 1000)
+    monkeypatch.setattr(artifactbuildercollection, "MAX_DECOMPRESSED_LOG_BYTES", 1000)
+
+    with pytest.raises(LogSizeError):
+        ArtifactBuilderCollection(url).parse()
