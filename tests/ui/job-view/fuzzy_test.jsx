@@ -1,4 +1,9 @@
-import { act, render, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { cloneElement } from 'react';
 
 import fuzzyJobList from '../mock/job_list/fuzzy_jobs/fuzzyJobList.json';
@@ -6,6 +11,8 @@ import initialJobList from '../mock/job_list/fuzzy_jobs/initial_job_list.json';
 import searchLinuxResults from '../mock/job_list/fuzzy_jobs/search_linux_results.json';
 import searchDebugResults from '../mock/job_list/fuzzy_jobs/search_debug_results.json';
 import FuzzyJobFinder from '../../../ui/job-view/pushes/FuzzyJobFinder';
+import PushModel from '../../../ui/models/push';
+import { getPickerMetadata } from '../../../ui/job-view/pushes/runnableJobMetadata.worker';
 import { createSearchHandler } from '../../../ui/job-view/pushes/runnableJobSearch.worker';
 
 class SearchWorker {
@@ -67,6 +74,41 @@ describe('FuzzyJobFinder', () => {
     />
   );
 
+  test.each([
+    ['test-linux2404-64/opt-mochitest-media-2', null, false],
+    ['test-linux2404-64/opt-mochitest-browser-media', null, false],
+    ['test-linux2404-64/opt-mochitest-browser-a11y', null, false],
+    ['test-linux2404-64/opt-mochitest-media-nogpu-2', 'no-gpu', true],
+    [
+      'test-linux2404-64/opt-mochitest-browser-chrome-swr-2',
+      'webrender-sw',
+      true,
+    ],
+    [
+      'test-linux2404-64/opt-mochitest-browser-chrome-swr-uipc-2',
+      'webrender-sw+urlbar-ipc',
+      true,
+    ],
+    ['test-windows11-64/opt-xpcshell-msix', 'msix', true],
+    [
+      'test-linux2404-64/opt-mochitest-browser-chrome-a11y-checks',
+      'a11y-checks',
+      true,
+    ],
+    ['test-linux2404-64/opt-mochitest-browser-chrome-2-cf', null, true],
+    ['test-linux2404-64/opt-mochitest-plain-swr-extra', null, false],
+    ['test-linux2404-64-asan/opt-mochitest-media', null, true],
+    ['test-variant-without-a-known-suffix', 'future-variant', true],
+  ])('classifies %s using Gecko metadata', (label, variant, specialized) => {
+    const metadata = getPickerMetadata({
+      [label]: {
+        attributes: { unittest_variant: variant },
+        task: { extra: { treeherder: { tier: 1 }, chunks: { total: 3 } } },
+      },
+    });
+    expect(metadata[label].specialized).toBe(specialized);
+  });
+
   test.each(['bc1', 'M(bc)', 'm(BC1)'])(
     'Finds jobs by symbol %s',
     async (query) => {
@@ -126,10 +168,13 @@ describe('FuzzyJobFinder', () => {
     expect(getByText('Runnable Jobs [0]')).toBeInTheDocument();
   });
 
-  test('Groups CLI chunk patterns and adds all chunks when selecting the group', () => {
+  test('Groups CLI chunk patterns and keeps tier 2 and 3 hidden when showing the full list', () => {
     const jobs = [
       { name: 'mochitest-media-1', tier: 1, chunkPattern: 'mochitest-media-*' },
       { name: 'mochitest-media-2', tier: 1, chunkPattern: 'mochitest-media-*' },
+      { name: 'tier-2-job', tier: 2 },
+      { name: 'tier-3-job', tier: 3 },
+      { name: 'specialized-job', tier: 1, specialized: true },
     ];
     const { getByRole, queryAllByTestId } = render(
       cloneElement(testFuzzyJobFinder, {
@@ -148,6 +193,54 @@ describe('FuzzyJobFinder', () => {
     ).toBeEnabled();
     fireEvent.click(getByRole('checkbox', { name: 'Show chunk numbers' }));
     expect(labels()).toEqual(['mochitest-media-1', 'mochitest-media-2']);
+    fireEvent.click(getByRole('checkbox', { name: 'Show specialized jobs' }));
+    expect(new Set(labels())).toEqual(
+      new Set([
+        'mochitest-media-1',
+        'mochitest-media-2',
+        'specialized-job',
+        'tier-2-job',
+        'tier-3-job',
+      ]),
+    );
+  });
+
+  test('Only tests with existing builds matches the exact dependency on this push', async () => {
+    const trigger = jest
+      .spyOn(PushModel, 'triggerNewJobs')
+      .mockResolvedValue('Requested');
+    const jobs = [
+      { name: 'test-opt', buildDependency: 'build-linux64/opt' },
+      { name: 'test-debug', buildDependency: 'build-linux64/debug' },
+    ];
+    try {
+      const { getByRole, queryAllByTestId } = render(
+        cloneElement(testFuzzyJobFinder, {
+          jobList: jobs,
+          filteredJobList: jobs,
+          pushJobs: [{ job_type_name: 'build-linux64/opt', result: 'success' }],
+        }),
+      );
+      fireEvent.click(getByRole('button', { name: 'Add all' }));
+      fireEvent.click(
+        getByRole('checkbox', { name: 'Only tests with existing builds' }),
+      );
+      expect(
+        queryAllByTestId('fuzzyList').map((row) => row.textContent),
+      ).toEqual(['test-opt']);
+      await act(async () =>
+        fireEvent.click(
+          getByRole('button', { name: 'Trigger (1) Selected Jobs' }),
+        ),
+      );
+      expect(trigger).toHaveBeenCalledWith(
+        ['test-opt'],
+        decisionTaskId,
+        currentRepo,
+      );
+    } finally {
+      trigger.mockRestore();
+    }
   });
 
   test('Fuzzy search gives expected results', async () => {

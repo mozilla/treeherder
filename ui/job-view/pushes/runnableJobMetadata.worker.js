@@ -1,3 +1,5 @@
+const instrumentedBuild = /(?:^|[-/])(asan|tsan|ccov)(?:[-/]|$)/;
+
 function chunkPattern(label, chunks) {
   if (!/-\d+$/.test(label)) return label;
   if (Number.isInteger(chunks) && chunks > 1)
@@ -8,15 +10,32 @@ function chunkPattern(label, chunks) {
 export function getPickerMetadata(graph) {
   return Object.fromEntries(
     Object.entries(graph).flatMap(([label, node]) => {
-      const { task } = node;
+      const { attributes = {}, dependencies = {}, kind, task } = node;
       const extra = task?.extra;
       const treeherder = extra?.treeherder;
       if (!treeherder) return [];
 
+      const suite = attributes.unittest_suite;
       const chunks = extra.chunks;
       const isConfirmFailure = label.endsWith('-cf');
+      const buildSettings = extra['test-setting']?.build;
+      const specialized =
+        instrumentedBuild.test(dependencies.build ?? label) ||
+        Boolean(
+          buildSettings?.asan || buildSettings?.tsan || buildSettings?.ccov,
+        ) ||
+        Boolean(attributes['duplicate-of']) ||
+        Boolean(attributes.unittest_variant) ||
+        isConfirmFailure ||
+        kind === 'browsertime' ||
+        kind === 'perftest' ||
+        suite === 'talos';
+
       const metadata = {
+        tier: treeherder.tier,
         chunkPattern: isConfirmFailure ? label : chunkPattern(label, chunks),
+        specialized,
+        buildDependency: dependencies.build,
       };
       return [[label, metadata]];
     }),

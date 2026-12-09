@@ -32,6 +32,7 @@ function FuzzyJobFinder({
   toggle,
   jobList = EMPTY_JOBS,
   filteredJobList = EMPTY_JOBS,
+  pushJobs = EMPTY_JOBS,
   loadPickerMetadata,
   isLoadingPickerMetadata = false,
   pickerMetadataProgress,
@@ -44,19 +45,46 @@ function FuzzyJobFinder({
   const [submitDisabled, setSubmitDisabled] = useState(false);
   const [useFullList, setUseFullList] = useState(false);
   const [showChunkNumbers, setShowChunkNumbers] = useState(false);
+  const [showSpecialized, setShowSpecialized] = useState(false);
+  const [existingBuildsOnly, setExistingBuildsOnly] = useState(false);
   const [addJobsSelected, setAddJobsSelected] = useState([]);
   const [removeJobsSelected, setRemoveJobsSelected] = useState([]);
   const controlId = useId();
 
+  const jobsByLabel = useMemo(
+    () => new Map(jobList.map((job) => [job.name, job])),
+    [jobList],
+  );
   // By default we show a trimmed down list of runnable jobs, but there's an
   // option to show the full list.
   const availableJobs = useFullList ? jobList : filteredJobList;
+  const hasBuildMetadata = jobList.some((job) => job.buildDependency);
   const hasChunkMetadata = jobList.some(
     (job) => job.chunkPattern && job.chunkPattern !== job.name,
   );
+  const hasSpecializedMetadata = jobList.some(
+    (job) => job.specialized || Number(job.tier) > 1,
+  );
+  const existingBuilds = useMemo(
+    () =>
+      new Set(
+        pushJobs
+          .filter(
+            (job) =>
+              ['pending', 'running'].includes(job.state) ||
+              job.result === 'success',
+          )
+          .map((job) => job.job_type_name),
+      ),
+    [pushJobs],
+  );
+  const buildFilter = existingBuildsOnly ? existingBuilds : null;
   const currentList = useMemo(() => {
     const groups = new Map();
     for (const job of availableJobs) {
+      if (!showSpecialized && (job.specialized || Number(job.tier) > 1))
+        continue;
+      if (buildFilter && !buildFilter.has(job.buildDependency)) continue;
       const name = (!showChunkNumbers && job.chunkPattern) || job.name;
       if (!groups.has(name)) {
         groups.set(name, { ...job, name, labels: [], symbolAliases: [] });
@@ -71,7 +99,12 @@ function FuzzyJobFinder({
       }
     }
     return [...groups.values()];
-  }, [availableJobs, showChunkNumbers]);
+  }, [
+    availableJobs,
+    buildFilter,
+    showChunkNumbers,
+    showSpecialized,
+  ]);
   const matchesByName = useMemo(
     () => new Map(currentList.map((job) => [job.name, job.labels])),
     [currentList],
@@ -121,6 +154,8 @@ function FuzzyJobFinder({
     setFuzzySearch('');
     setUseFullList(false);
     setShowChunkNumbers(false);
+    setShowSpecialized(false);
+    setExistingBuildsOnly(false);
     setAddJobsSelected([]);
   }, []);
 
@@ -237,6 +272,35 @@ function FuzzyJobFinder({
                 onChange={(event) => {
                   setShowChunkNumbers(event.target.checked);
                   setAddJobsSelected([]);
+                }}
+              />
+            )}
+            {hasSpecializedMetadata && (
+              <Form.Check
+                id={`${controlId}-show-specialized`}
+                label="Show specialized jobs"
+                title="Includes tier 2 and tier 3 jobs"
+                checked={showSpecialized}
+                onChange={(event) => setShowSpecialized(event.target.checked)}
+              />
+            )}
+            {hasBuildMetadata && (
+              <Form.Check
+                id={`${controlId}-existing-builds`}
+                label="Only tests with existing builds"
+                checked={existingBuildsOnly}
+                disabled={submitDisabled}
+                onChange={(event) => {
+                  setExistingBuildsOnly(event.target.checked);
+                  if (event.target.checked) {
+                    setSelectedList((prev) =>
+                      prev.filter((label) =>
+                        existingBuilds.has(
+                          jobsByLabel.get(label)?.buildDependency,
+                        ),
+                      ),
+                    );
+                  }
                 }}
               />
             )}
@@ -359,6 +423,7 @@ FuzzyJobFinder.propTypes = {
   decisionTaskId: PropTypes.string,
   jobList: PropTypes.arrayOf(PropTypes.shape({})),
   filteredJobList: PropTypes.arrayOf(PropTypes.shape({})),
+  pushJobs: PropTypes.arrayOf(PropTypes.shape({})),
   loadPickerMetadata: PropTypes.func,
   isLoadingPickerMetadata: PropTypes.bool,
   pickerMetadataProgress: PropTypes.number,

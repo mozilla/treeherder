@@ -44,10 +44,16 @@ describe('runnable job metadata worker', () => {
     expect(self.postMessage).toHaveBeenLastCalledWith({
       metadata: {
         [label]: {
+          tier: 1,
           chunkPattern: 'test-linux64/opt-mochitest-media-*/4',
+          specialized: false,
+          buildDependency: undefined,
         },
         [unchunked]: {
+          tier: 1,
           chunkPattern: unchunked,
+          specialized: false,
+          buildDependency: undefined,
         },
       },
     });
