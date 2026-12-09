@@ -54,7 +54,7 @@ jinja2==3.1.6
 statsd==4.0.1
 
 #installed for OpenAPI schema support
-inflection==0.5.1
+inflection==0.6.1
 
 # Change detection tooling
 mozdetect==0.3.1
