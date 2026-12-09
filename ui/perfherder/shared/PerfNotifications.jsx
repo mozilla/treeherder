@@ -42,7 +42,7 @@ const PerfNotifications = () => {
   return (
     <ul id="notification-box" className="list-unstyled">
       {visibleNotifications.map((notification, idx) => (
-        <li key={`${notification.created}-${idx}`}>
+        <li key={notification.created}>
           <Alert variant={notification.severity}>
             <FontAwesomeIcon
               icon={NotificationList.getIcon(notification.severity)}
