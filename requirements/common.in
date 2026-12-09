@@ -14,7 +14,7 @@ jsonschema==4.26.0  # import jsonschema
 djangorestframework==3.18.3  # Imported as rest_framework
 django-cors-headers==4.9.0  # Listed as 3rd party app on settings.py
 drf-spectacular==0.30.0  # Used for REST API Schema Generation
-mozlog==8.0.0
+mozlog==9.0.1
 
 # Used directly and also by Django's YAML serializer.
 PyYAML==6.0.4  # Imported as yaml
