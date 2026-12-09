@@ -156,16 +156,17 @@ function FuzzyJobFinder({
     setShowChunkNumbers(false);
     setShowSpecialized(false);
     setExistingBuildsOnly(false);
+    setRemoveJobsSelected([]);
     setAddJobsSelected([]);
   }, []);
 
   const addAllJobs = useCallback(() => {
-    if (pending) return;
+    if (pending || submitDisabled) return;
     const selectedOptions = fuzzyList.flatMap((option) => option.labels);
 
     // When adding jobs, add only new, unique job names to avoid duplicates
     setSelectedList((prev) => [...new Set([...prev, ...selectedOptions])]);
-  }, [fuzzyList, pending]);
+  }, [fuzzyList, pending, submitDisabled]);
 
   const removeAllJobs = useCallback(() => {
     setSelectedList([]);
@@ -173,7 +174,7 @@ function FuzzyJobFinder({
   }, []);
 
   const addJobs = useCallback(() => {
-    if (pending) return;
+    if (pending || submitDisabled) return;
     // When adding jobs, add only new, unique job names to avoid duplicates
     setSelectedList((prev) => [
       ...new Set([
@@ -182,7 +183,7 @@ function FuzzyJobFinder({
       ]),
     ]);
     setAddJobsSelected([]);
-  }, [matchesByName, pending, visibleSelection]);
+  }, [matchesByName, pending, submitDisabled, visibleSelection]);
 
   const removeJobs = useCallback(() => {
     setSelectedList((prev) =>
@@ -191,23 +192,25 @@ function FuzzyJobFinder({
     setRemoveDisabled(true);
   }, [removeJobsSelected]);
 
-  const submitJobs = useCallback(() => {
-    if (selectedList.length > 0) {
-      notify('Submitting selected jobs...');
-      setSubmitDisabled(true);
-      PushModel.triggerNewJobs(selectedList, decisionTaskId, currentRepo)
-        .then((result) => {
-          notify(result, 'success');
-          toggle();
-        })
-        .catch((e) => {
-          notify(formatTaskclusterError(e), 'danger', { sticky: true });
-          setSubmitDisabled(false);
-        });
-    } else {
-      notify('Please select at least one job from the list', 'danger');
+  const canSubmit = !submitDisabled && selectedList.length > 0;
+
+  const submitJobs = useCallback(async () => {
+    if (!canSubmit) return;
+    notify('Submitting selected jobs...');
+    setSubmitDisabled(true);
+    try {
+      const result = await PushModel.triggerNewJobs(
+        selectedList,
+        decisionTaskId,
+        currentRepo,
+      );
+      notify(result, 'success');
+      toggle();
+    } catch (error) {
+      notify(formatTaskclusterError(error), 'danger', { sticky: true });
+      setSubmitDisabled(false);
     }
-  }, [selectedList, decisionTaskId, currentRepo, notify, toggle]);
+  }, [canSubmit, selectedList, decisionTaskId, currentRepo, toggle]);
 
   const toggleFullList = useCallback((evt) => {
     setUseFullList(evt.target.checked);
@@ -235,7 +238,7 @@ function FuzzyJobFinder({
         onExited={resetForm}
         size="lg"
         show={isOpen}
-        onHide={toggle}
+        onHide={submitDisabled ? undefined : toggle}
         className={className}
       >
         <ModalHeader>Add New Jobs (Search)</ModalHeader>
@@ -327,7 +330,9 @@ function FuzzyJobFinder({
             <Button
               onClick={addJobs}
               variant="success"
-              disabled={pending || visibleSelection.length === 0}
+              disabled={
+                pending || submitDisabled || visibleSelection.length === 0
+              }
             >
               Add selected
             </Button>
@@ -335,7 +340,7 @@ function FuzzyJobFinder({
             <Button
               variant="success"
               onClick={addAllJobs}
-              disabled={pending}
+              disabled={pending || submitDisabled}
             >
               Add all
             </Button>
@@ -380,7 +385,7 @@ function FuzzyJobFinder({
             <Button
               onClick={removeJobs}
               variant="danger"
-              disabled={removeDisabled}
+              disabled={removeDisabled || submitDisabled}
             >
               Remove selected
             </Button>
@@ -388,7 +393,7 @@ function FuzzyJobFinder({
             <Button
               variant="danger"
               onClick={removeAllJobs}
-              disabled={selectedList.length === 0}
+              disabled={selectedList.length === 0 || submitDisabled}
             >
               Remove all
             </Button>
@@ -404,10 +409,14 @@ function FuzzyJobFinder({
           </InputGroup>
         </ModalBody>
         <ModalFooter>
-          <Button variant="primary" onClick={submitJobs} disabled={selectedList.length === 0 || submitDisabled}>
+          <Button variant="primary" onClick={submitJobs} disabled={!canSubmit}>
             Trigger ({selectedList.length}) Selected Jobs
           </Button>{' '}
-          <Button variant="secondary" onClick={toggle}>
+          <Button
+            variant="secondary"
+            onClick={toggle}
+            disabled={submitDisabled}
+          >
             Cancel
           </Button>
         </ModalFooter>

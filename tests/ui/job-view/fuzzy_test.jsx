@@ -243,6 +243,31 @@ describe('FuzzyJobFinder', () => {
     }
   });
 
+  test('Allows retry when submitting selected jobs fails', async () => {
+    const trigger = jest
+      .spyOn(PushModel, 'triggerNewJobs')
+      .mockRejectedValueOnce(new Error('Taskcluster unavailable'));
+    const toggle = jest.fn();
+    const jobs = [{ name: 'one-job' }];
+    try {
+      const { getByRole } = render(
+        cloneElement(testFuzzyJobFinder, {
+          jobList: jobs,
+          filteredJobList: jobs,
+          toggle,
+        }),
+      );
+      fireEvent.click(getByRole('button', { name: 'Add all' }));
+      const submit = getByRole('button', { name: 'Trigger (1) Selected Jobs' });
+      await act(async () => fireEvent.click(submit));
+      expect(trigger).toHaveBeenCalledTimes(1);
+      expect(submit).toBeEnabled();
+      expect(toggle).not.toHaveBeenCalled();
+    } finally {
+      trigger.mockRestore();
+    }
+  });
+
   test('Fuzzy search gives expected results', async () => {
     const { getByTitle, queryAllByTestId } = await render(testFuzzyJobFinder);
     const inputElement = getByTitle('Filter the list of runnable jobs');
