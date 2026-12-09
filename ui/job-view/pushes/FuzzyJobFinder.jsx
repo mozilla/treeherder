@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useId } from 'react';
 import PropTypes from 'prop-types';
 import {
   Button,
@@ -40,12 +40,39 @@ function FuzzyJobFinder({
   const [removeDisabled, setRemoveDisabled] = useState(true);
   const [submitDisabled, setSubmitDisabled] = useState(false);
   const [useFullList, setUseFullList] = useState(false);
+  const [showChunkNumbers, setShowChunkNumbers] = useState(false);
   const [addJobsSelected, setAddJobsSelected] = useState([]);
   const [removeJobsSelected, setRemoveJobsSelected] = useState([]);
+  const controlId = useId();
 
   // By default we show a trimmed down list of runnable jobs, but there's an
   // option to show the full list.
-  const currentList = useFullList ? jobList : filteredJobList;
+  const availableJobs = useFullList ? jobList : filteredJobList;
+  const hasChunkMetadata = jobList.some(
+    (job) => job.chunkPattern && job.chunkPattern !== job.name,
+  );
+  const currentList = useMemo(() => {
+    const groups = new Map();
+    for (const job of availableJobs) {
+      const name = (!showChunkNumbers && job.chunkPattern) || job.name;
+      if (!groups.has(name)) {
+        groups.set(name, { ...job, name, labels: [], symbolAliases: [] });
+      }
+      const group = groups.get(name);
+      group.labels.push(job.name);
+      if (job.symbol) {
+        group.symbolAliases.push(job.symbol);
+        if (job.groupsymbol && job.groupsymbol !== '?') {
+          group.symbolAliases.push(`${job.groupsymbol}(${job.symbol})`);
+        }
+      }
+    }
+    return [...groups.values()];
+  }, [availableJobs, showChunkNumbers]);
+  const matchesByName = useMemo(
+    () => new Map(currentList.map((job) => [job.name, job.labels])),
+    [currentList],
+  );
 
   const {
     matches: fuzzyList,
@@ -90,12 +117,13 @@ function FuzzyJobFinder({
     setSubmitDisabled(false);
     setFuzzySearch('');
     setUseFullList(false);
+    setShowChunkNumbers(false);
     setAddJobsSelected([]);
   }, []);
 
   const addAllJobs = useCallback(() => {
     if (pending) return;
-    const selectedOptions = Array.from(fuzzyList, (option) => option.name);
+    const selectedOptions = fuzzyList.flatMap((option) => option.labels);
 
     // When adding jobs, add only new, unique job names to avoid duplicates
     setSelectedList((prev) => [...new Set([...prev, ...selectedOptions])]);
@@ -109,9 +137,14 @@ function FuzzyJobFinder({
   const addJobs = useCallback(() => {
     if (pending) return;
     // When adding jobs, add only new, unique job names to avoid duplicates
-    setSelectedList((prev) => [...new Set([...prev, ...visibleSelection])]);
+    setSelectedList((prev) => [
+      ...new Set([
+        ...prev,
+        ...visibleSelection.flatMap((name) => matchesByName.get(name) ?? []),
+      ]),
+    ]);
     setAddJobsSelected([]);
-  }, [visibleSelection, pending]);
+  }, [matchesByName, pending, visibleSelection]);
 
   const removeJobs = useCallback(() => {
     setSelectedList((prev) =>
@@ -183,13 +216,28 @@ function FuzzyJobFinder({
             <Col sm={2} className="d-flex align-items-center">
               <Form.Check
                 type="checkbox"
+                id={`${controlId}-full-list`}
                 label="Use full job list"
+                checked={useFullList}
                 title="The full list includes thousands of jobs that don't typically get run, and is much slower to render"
                 onChange={toggleFullList}
                 className="my-2"
               />
             </Col>
           </Form.Group>
+          <div className="d-flex flex-wrap gap-3 my-2">
+            {hasChunkMetadata && (
+              <Form.Check
+                id={`${controlId}-show-chunks`}
+                label="Show chunk numbers"
+                checked={showChunkNumbers}
+                onChange={(event) => {
+                  setShowChunkNumbers(event.target.checked);
+                  setAddJobsSelected([]);
+                }}
+              />
+            )}
+          </div>
           <h4> Runnable Jobs [{fuzzyList.length}]</h4>
           <div className="fuzzybuttons">
             <Button
@@ -200,7 +248,11 @@ function FuzzyJobFinder({
               Add selected
             </Button>
             &nbsp;
-            <Button variant="success" onClick={addAllJobs} disabled={pending}>
+            <Button
+              variant="success"
+              onClick={addAllJobs}
+              disabled={pending}
+            >
               Add all
             </Button>
           </div>
@@ -221,9 +273,17 @@ function FuzzyJobFinder({
               {visibleJobs.map((e) => (
                 <option
                   data-testid="fuzzyList"
-                  title={`${e.name} - ${e.groupsymbol}(${e.symbol})`}
+                  title={
+                    e.labels.length > 1
+                      ? `${e.name} (${e.labels.length} chunks)`
+                      : `${e.name} - ${e.groupsymbol}(${e.symbol})`
+                  }
                   key={e.name}
-                  className={selectedSet.has(e.name) ? 'selected' : ''}
+                  className={
+                    e.labels.every((label) => selectedSet.has(label))
+                      ? 'selected'
+                      : ''
+                  }
                 >
                   {e.name}
                 </option>
@@ -260,11 +320,7 @@ function FuzzyJobFinder({
           </InputGroup>
         </ModalBody>
         <ModalFooter>
-          <Button
-            variant="primary"
-            onClick={submitJobs}
-            disabled={selectedList.length === 0 || submitDisabled}
-          >
+          <Button variant="primary" onClick={submitJobs} disabled={selectedList.length === 0 || submitDisabled}>
             Trigger ({selectedList.length}) Selected Jobs
           </Button>{' '}
           <Button variant="secondary" onClick={toggle}>

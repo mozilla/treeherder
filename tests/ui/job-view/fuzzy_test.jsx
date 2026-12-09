@@ -92,6 +92,28 @@ describe('FuzzyJobFinder', () => {
     },
   );
 
+  test('Finds a chunk group by a later chunk’s symbol', async () => {
+    const chunkPattern = 'linux-chrome-*';
+    const jobs = [
+      { name: 'linux-chrome-1', symbol: 'bc1', chunkPattern },
+      { name: 'linux-chrome-2', symbol: 'bc2', chunkPattern },
+    ];
+    const { getByTitle, getByRole } = render(
+      cloneElement(testFuzzyJobFinder, {
+        jobList: jobs,
+        filteredJobList: jobs,
+      }),
+    );
+
+    fireEvent.change(getByTitle('Filter the list of runnable jobs'), {
+      target: { value: 'bc2' },
+    });
+    await waitFor(() =>
+      expect(getByRole('button', { name: 'Add all' })).toBeEnabled(),
+    );
+    expect(getByRole('option', { name: chunkPattern })).toBeInTheDocument();
+  });
+
   test('Shows an empty list while runnable jobs are unavailable', () => {
     const { getByText, getByRole } = render(
       cloneElement(testFuzzyJobFinder, {
@@ -100,8 +122,32 @@ describe('FuzzyJobFinder', () => {
       }),
     );
     expect(getByText('Runnable Jobs [0]')).toBeInTheDocument();
-    fireEvent.click(getByRole('checkbox'));
+    fireEvent.click(getByRole('checkbox', { name: 'Use full job list' }));
     expect(getByText('Runnable Jobs [0]')).toBeInTheDocument();
+  });
+
+  test('Groups CLI chunk patterns and adds all chunks when selecting the group', () => {
+    const jobs = [
+      { name: 'mochitest-media-1', tier: 1, chunkPattern: 'mochitest-media-*' },
+      { name: 'mochitest-media-2', tier: 1, chunkPattern: 'mochitest-media-*' },
+    ];
+    const { getByRole, queryAllByTestId } = render(
+      cloneElement(testFuzzyJobFinder, {
+        jobList: jobs,
+        filteredJobList: jobs,
+      }),
+    );
+    const labels = () =>
+      queryAllByTestId('fuzzyList').map((row) => row.textContent);
+    expect(labels()).toEqual(['mochitest-media-*']);
+    fireEvent.click(getByRole('checkbox', { name: 'Use full job list' }));
+    expect(labels()).toEqual(['mochitest-media-*']);
+    fireEvent.click(getByRole('button', { name: 'Add all' }));
+    expect(
+      getByRole('button', { name: 'Trigger (2) Selected Jobs' }),
+    ).toBeEnabled();
+    fireEvent.click(getByRole('checkbox', { name: 'Show chunk numbers' }));
+    expect(labels()).toEqual(['mochitest-media-1', 'mochitest-media-2']);
   });
 
   test('Fuzzy search gives expected results', async () => {
@@ -218,7 +264,7 @@ describe('FuzzyJobFinder', () => {
 
     // Toggle to the full list: the source switches AND the search term stays
     // applied, so we should now see every linux job from the full list.
-    const checkbox = getByRole('checkbox');
+    const checkbox = getByRole('checkbox', { name: 'Use full job list' });
     await fireEvent.click(checkbox);
 
     await waitFor(() => {
@@ -271,7 +317,7 @@ describe('FuzzyJobFinder', () => {
         target: { value: 'linux' },
       });
 
-      fireEvent.click(getByRole('checkbox'));
+      fireEvent.click(getByRole('checkbox', { name: 'Use full job list' }));
       expect(terminate).toHaveBeenCalledTimes(1);
 
       rerender(cloneElement(finder, { isOpen: false }));
