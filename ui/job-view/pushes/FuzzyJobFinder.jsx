@@ -32,6 +32,9 @@ function FuzzyJobFinder({
   toggle,
   jobList = EMPTY_JOBS,
   filteredJobList = EMPTY_JOBS,
+  loadPickerMetadata,
+  isLoadingPickerMetadata = false,
+  pickerMetadataProgress,
   decisionTaskId = '',
   currentRepo,
 }) {
@@ -238,6 +241,23 @@ function FuzzyJobFinder({
               />
             )}
           </div>
+          {loadPickerMetadata &&
+            (isLoadingPickerMetadata ? (
+              <label className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                Loading job picker options…
+                <progress max={1} value={pickerMetadataProgress} />
+              </label>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline-secondary"
+                className="mb-2"
+                onClick={loadPickerMetadata}
+                disabled={submitDisabled}
+              >
+                Load job picker options
+              </Button>
+            ))}
           <h4> Runnable Jobs [{fuzzyList.length}]</h4>
           <div className="fuzzybuttons">
             <Button
@@ -339,6 +359,9 @@ FuzzyJobFinder.propTypes = {
   decisionTaskId: PropTypes.string,
   jobList: PropTypes.arrayOf(PropTypes.shape({})),
   filteredJobList: PropTypes.arrayOf(PropTypes.shape({})),
+  loadPickerMetadata: PropTypes.func,
+  isLoadingPickerMetadata: PropTypes.bool,
+  pickerMetadataProgress: PropTypes.number,
   currentRepo: PropTypes.shape({}).isRequired,
 };
 
