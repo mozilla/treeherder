@@ -12,7 +12,12 @@ import searchLinuxResults from '../mock/job_list/fuzzy_jobs/search_linux_results
 import searchDebugResults from '../mock/job_list/fuzzy_jobs/search_debug_results.json';
 import FuzzyJobFinder from '../../../ui/job-view/pushes/FuzzyJobFinder';
 import PushModel from '../../../ui/models/push';
+import TaskclusterModel from '../../../ui/models/taskcluster';
 import { getPickerMetadata } from '../../../ui/job-view/pushes/runnableJobMetadata.worker';
+import {
+  normalizeTestPaths,
+  planPathJobs,
+} from '../../../ui/job-view/pushes/runnableJobPaths';
 import { createSearchHandler } from '../../../ui/job-view/pushes/runnableJobSearch.worker';
 
 class SearchWorker {
@@ -266,6 +271,149 @@ describe('FuzzyJobFinder', () => {
     } finally {
       trigger.mockRestore();
     }
+  });
+
+  test('Uses the push backfill action with the existing manifest payload contract', async () => {
+    const action = { name: 'backfill-task' };
+    const load = jest.spyOn(TaskclusterModel, 'load').mockResolvedValue({
+      actions: [action],
+      staticActionVariables: {},
+    });
+    const submit = jest
+      .spyOn(TaskclusterModel, 'submit')
+      .mockResolvedValue('action-task-id');
+    const plan = [
+      {
+        label: 'test-label',
+        suite: 'xpcshell',
+        symbol: 'X1',
+        paths: ['dom/test/xpcshell.toml'],
+      },
+    ];
+    try {
+      await expect(
+        PushModel.triggerJobsForPaths(
+          plan,
+          decisionTaskId,
+          currentRepo,
+          'revision',
+        ),
+      ).resolves.toEqual({
+        failed: [],
+        submitted: [{ label: 'test-label', taskId: 'action-task-id' }],
+      });
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action,
+          decisionTaskId,
+          input: {
+            label: 'test-label',
+            revision: 'revision',
+            symbol: 'X1',
+            test_manifests: { xpcshell: ['dom/test/xpcshell.toml'] },
+            times: 1,
+            retrigger: true,
+          },
+        }),
+      );
+    } finally {
+      submit.mockRestore();
+      load.mockRestore();
+    }
+  });
+
+  test('Reads picker metadata from the published full task graph', () => {
+    const label = 'test-linux2404-64/opt-mochitest-browser-chrome-swr-1';
+    const manifests = ['browser/components/one/browser.toml'];
+    expect(
+      getPickerMetadata({
+        [label]: {
+          attributes: {
+            unittest_suite: 'mochitest-browser-chrome',
+            unittest_variant: 'webrender-sw',
+            test_platform: 'linux2404-64/opt',
+            test_manifests: manifests,
+          },
+          dependencies: { build: 'build-linux64/opt' },
+          task: {
+            extra: {
+              treeherder: { tier: 2 },
+              chunks: { current: 1, total: 2 },
+            },
+            payload: { env: { MOZHARNESS_TEST_PATHS: '{}' } },
+          },
+        },
+      })[label],
+    ).toEqual({
+      tier: 2,
+      chunkPattern: 'test-linux2404-64/opt-mochitest-browser-chrome-swr-*',
+      specialized: true,
+      buildDependency: 'build-linux64/opt',
+      pathScope: { suite: 'mochitest-browser-chrome', manifests },
+    });
+  });
+
+  test('Matches paths at directory boundaries and narrows WPT groups', () => {
+    expect(normalizeTestPaths('../outside').error).toBeTruthy();
+    expect(normalizeTestPaths('./browser/components/one/')).toEqual({
+      paths: ['browser/components/one'],
+    });
+    const paths = [
+      'testing/web-platform/tests/css/subdir',
+      'browser/components/one',
+    ];
+    const { plan, unmatched } = planPathJobs(
+      [
+        {
+          name: 'wpt',
+          symbol: 'w',
+          pathScope: { suite: 'web-platform-tests', manifests: ['/css'] },
+        },
+        {
+          name: 'mochitest',
+          symbol: 'm',
+          pathScope: {
+            suite: 'mochitest-browser-chrome',
+            manifests: ['browser/components/one-more/browser.toml'],
+          },
+        },
+      ],
+      paths,
+    );
+    expect(plan).toEqual([
+      {
+        label: 'wpt',
+        symbol: 'w',
+        suite: 'web-platform-tests',
+        paths: [paths[0]],
+        requestedPaths: [paths[0]],
+      },
+    ]);
+    expect(unmatched).toEqual([paths[1]]);
+  });
+
+  test('Matches Mozilla-specific WPT paths against the published test group', () => {
+    const path = 'testing/web-platform/mozilla/tests/fetch';
+    const job = {
+      name: 'test-wpt-mozilla-1',
+      symbol: 'W1',
+      pathScope: {
+        suite: 'web-platform-tests',
+        manifests: ['/_mozilla/fetch/api'],
+      },
+    };
+    expect(planPathJobs([job], [path])).toEqual({
+      plan: [
+        {
+          label: job.name,
+          suite: 'web-platform-tests',
+          symbol: 'W1',
+          paths: ['/_mozilla/fetch/api'],
+          requestedPaths: [path],
+        },
+      ],
+      unmatched: [],
+    });
   });
 
   test('Fuzzy search gives expected results', async () => {

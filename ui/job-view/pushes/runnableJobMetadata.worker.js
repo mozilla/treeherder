@@ -1,4 +1,6 @@
 const instrumentedBuild = /(?:^|[-/])(asan|tsan|ccov)(?:[-/]|$)/;
+const pathSuites =
+  /^(mochitest|xpcshell|reftest|crashtest|web-platform-tests)(-|$)/;
 
 function chunkPattern(label, chunks) {
   if (!/-\d+$/.test(label)) return label;
@@ -37,6 +39,20 @@ export function getPickerMetadata(graph) {
         specialized,
         buildDependency: dependencies.build,
       };
+      // Gecko's decision task does not resolve per-chunk manifests for
+      // reftest-qr and crashtest-qr. This picker needs those mappings to
+      // choose chunks from an existing graph, as opposed to recomputing them.
+      if (
+        pathSuites.test(suite ?? '') &&
+        !isConfirmFailure &&
+        !['reftest-qr', 'crashtest-qr'].includes(suite) &&
+        Array.isArray(attributes.test_manifests) &&
+        attributes.test_manifests.length &&
+        task.payload?.env?.MOZHARNESS_TEST_PATHS
+      ) {
+        metadata.pathScope = { suite, manifests: attributes.test_manifests };
+      }
+
       return [[label, metadata]];
     }),
   );
