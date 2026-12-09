@@ -710,6 +710,7 @@ function Push({
         isLoadingPickerMetadata={Boolean(activeMetadata?.request)}
         pickerMetadataProgress={activeMetadata?.progress}
         pushJobs={jobList}
+        revision={revision}
         className="fuzzy-modal"
         pushId={id}
         decisionTaskId={decisionTaskId}

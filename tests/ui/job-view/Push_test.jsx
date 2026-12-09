@@ -245,7 +245,7 @@ describe('Push', () => {
         const loadMetadata = () =>
           fireEvent.click(
             screen.getByRole('button', {
-              name: 'Load job picker options',
+              name: 'Load job filters and test paths',
             }),
           );
         loadMetadata();
