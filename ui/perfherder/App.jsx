@@ -11,6 +11,7 @@ import { endpoints } from './perf-helpers/constants';
 import GraphsView from './graphs/GraphsView';
 import AlertsView from './alerts/AlertsView';
 import Navigation from './Navigation';
+import PerfNotifications from './shared/PerfNotifications';
 
 import '../css/react-table.css';
 import '../css/perf.css';
@@ -69,6 +70,7 @@ const App = () => {
   return (
     <React.Fragment>
       <Navigation user={user} setUser={setUser} notify={notify} />
+      <PerfNotifications />
       {dataLoaded && (
         <main id="perf-main">
           {errorMessages.length > 0 && (
