@@ -78,6 +78,8 @@ class ErrorParser(ParserBase):
         r"|^abort:"
         r"|^\[taskcluster\] Error:"
         r"|^\[[\w._-]+:(?:error|exception)\]"
+        r"|^E: "  # apt
+        r"|^ERROR: (?:Could not find a version|No matching distribution)"  # pip
     )
 
     RE_ERR_SEARCH = re.compile(
@@ -118,6 +120,9 @@ class ErrorParser(ParserBase):
     RE_TASKCLUSTER_NORMAL_PREFIX = re.compile(r"^\[(?!taskcluster:)[^\]]*20\d{2}-[^\]]+\]\s")
 
     RE_MOZHARNESS_PREFIX = re.compile(r"^\d+:\d+:\d+ +(?:DEBUG|INFO|WARNING) - +")
+
+    # ANSI escape sequences (e.g. colors emitted by pip).
+    RE_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
     def __init__(self):
         """A simple error detection sub-parser"""
@@ -164,6 +169,11 @@ class ErrorParser(ParserBase):
         # a TC task.
         if self.is_taskcluster:
             line = re.sub(self.RE_TASKCLUSTER_NORMAL_PREFIX, "", line)
+
+        # Strip color codes so they don't prevent anchored patterns from
+        # matching, and don't end up in the failure summary.
+        if "\x1b" in line:
+            line = self.RE_ANSI_ESCAPE.sub("", line)
 
         if self.is_error_line(line) and (
             len(self.artifact) == 0 or self.artifact[-1]["line"] != line.rstrip()
