@@ -35,7 +35,12 @@ class ReadReplicaRouter:
         return "read_replica"
 
     def db_for_write(self, model, **hints):
-        # Writes never go to the replica.
+        # Writes never go to the replica. Returning None is not enough on its
+        # own: Django then falls back to hints["instance"]._state.db, which is
+        # "read_replica" for an instance loaded by a routed read.
+        instance = hints.get("instance")
+        if instance is not None and instance._state.db == "read_replica":
+            return "default"
         return None
 
     def allow_relation(self, obj1, obj2, **hints):

@@ -52,11 +52,22 @@ def test_db_for_read_returns_none_for_unlisted_app_even_when_state_set():
     assert router.db_for_read(_model("etl")) is None
 
 
-def test_db_for_write_always_returns_none():
+def test_db_for_write_returns_none_without_replica_instance():
     _state.use_replica = True
     router = ReadReplicaRouter()
     assert router.db_for_write(_model("perf")) is None
     assert router.db_for_write(_model("model")) is None
+    # Instances from other aliases keep Django's default instance-db behavior.
+    other = MagicMock()
+    other._state.db = "upstream"
+    assert router.db_for_write(_model("model"), instance=other) is None
+
+
+def test_db_for_write_sends_replica_loaded_instance_to_primary():
+    router = ReadReplicaRouter()
+    instance = MagicMock()
+    instance._state.db = "read_replica"
+    assert router.db_for_write(_model("perf"), instance=instance) == "default"
 
 
 def test_allow_relation_true_between_default_and_replica():
