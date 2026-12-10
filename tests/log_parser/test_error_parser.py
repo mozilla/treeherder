@@ -75,6 +75,12 @@ ERROR_TEST_CASES = (
     "2020-03-18 20:40:52 UTC 39:27.50 /builds/worker/checkouts/gecko/widget/gtk/nsWindow.cpp:3536:30: error: too few arguments to function 'const gchar* gtk_check_version(guint, guint, guint)'",
     # " error R?C\d*:"
     "src/gl.cc(2249): error C2065: 'BLEND_1': undeclared identifier",
+    # "^E: "
+    "E: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20250716T072533Z/pool/main/l/less/less_590-2ubuntu2.1_arm64.deb  503  Service Unavailable [IP: 185.125.189.37 443]",
+    # "^ERROR: (?:Could not find a version|No matching distribution)"
+    "ERROR: Could not find a version that satisfies the requirement mercurial==7.2.2 (from versions: 7.2.5, 7.2.6)",
+    # "^ERROR: (?:Could not find a version|No matching distribution)"
+    "ERROR: No matching distribution found for mercurial==7.2.2",
     # "YOU ARE LEAKING THE WORLD"
     "20:28:29     INFO - WARNING: YOU ARE LEAKING THE WORLD (at least one JSRuntime and everything alive inside it, that is) AT JS_ShutDown TIME.  FIX THIS!",
 )
@@ -104,6 +110,8 @@ NON_ERROR_TEST_CASES = (
     "2023-02-28 22:06:01+0000: non-fatal error removing directory: icons/, rv: 0, err: 39",
     # "Assertion failure$"
     "PROCESS(1234) | Assertion failure",
+    # Generic "ERROR: " output from a test isn't an error line on its own
+    "21:28:58     INFO -  ERROR: expected refresh rate = 60.00, instead got 60.",
 )
 
 
@@ -158,3 +166,15 @@ def test_taskcluster_strip_prefix():
     parser.parse_line("[vcs 2016-09-07T19:03:02.188327Z] 23:57:52 ERROR - Return code: 1", 3)
     assert len(parser.artifact) == 1
     assert parser.artifact[0]["linenumber"] == 3
+
+
+def test_ansi_escapes_stripped():
+    parser = ErrorParser()
+    parser.parse_line("[taskcluster 2026-12-10T08:13:21.976Z] Task ID: foo", 1)
+    parser.parse_line(
+        "\x1b[0m\x1b[31mERROR: No matching distribution found for mercurial==7.2.2\x1b[0m\x1b[31m\r\n",
+        2,
+    )
+    assert parser.artifact == [
+        {"linenumber": 2, "line": "ERROR: No matching distribution found for mercurial==7.2.2"}
+    ]
