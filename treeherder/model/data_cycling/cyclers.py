@@ -4,7 +4,8 @@ from datetime import datetime, timedelta
 
 from django.db import OperationalError, connection
 from django.db.backends.utils import CursorWrapper
-from django.db.models import Count
+from django.db.models import Count, Q
+from django.utils import timezone
 
 from treeherder.model.data_cycling.removal_strategies import RemovalStrategy
 from treeherder.model.models import (
@@ -20,6 +21,7 @@ from treeherder.model.models import (
 from treeherder.perf.exceptions import MaxRuntimeExceededError, NoDataCyclingAtAllError
 from treeherder.perf.models import (
     BackfillReport,
+    PerfCompareToken,
     PerformanceAlertSummary,
     PerformanceSignature,
 )
@@ -163,6 +165,7 @@ class PerfherderCycler(DataCycler):
     def _remove_leftovers(self):
         self.__remove_empty_alert_summaries()
         self.__remove_empty_backfill_reports()
+        self.__remove_stale_perfcompare_tokens()
 
     def __remove_empty_alert_summaries(self):
         logger.warning("Removing alert summaries which no longer have any alerts...")
@@ -191,6 +194,19 @@ class PerfherderCycler(DataCycler):
         BackfillReport.objects.annotate(total_records=Count("records")).filter(
             created__lt=four_months_ago, total_records=0
         ).delete()
+
+    def __remove_stale_perfcompare_tokens(self):
+        """
+        Delete PerfCompare tokens that expired or were revoked over a day ago.
+
+        Tokens are re-issued on every SSO renewal (roughly every 15 minutes per
+        active user), so these rows pile up quickly. The day of grace keeps a
+        short trail for debugging sign-in problems.
+        """
+        logger.warning("Removing stale PerfCompare tokens...")
+        cutoff = timezone.now() - timedelta(days=1)
+
+        PerfCompareToken.objects.filter(Q(expires__lt=cutoff) | Q(revoked_at__lt=cutoff)).delete()
 
     def _delete_in_chunks(self, strategy: RemovalStrategy):
         any_successful_attempt = False
