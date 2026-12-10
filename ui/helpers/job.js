@@ -230,7 +230,8 @@ export const scrollToElement = function scrollToElement(el) {
 
 // Build the ``mapKey`` of the group a job belongs to.  This must match the
 // key Push builds when it groups jobs, which renders the "?" (ungrouped)
-// symbol as an empty string.
+// symbol as an empty string.  Jobs in the "Different test manifests" section
+// get their own key so their groups don't collide with the scheduled ones.
 export const getJobGroupMapKey = function getJobGroupMapKey(job) {
   const {
     push_id: pushId,
@@ -240,7 +241,8 @@ export const getJobGroupMapKey = function getJobGroupMapKey(job) {
     platform_option: platformOption,
   } = job;
   const symbol = jobGroupSymbol === '?' ? '' : jobGroupSymbol;
-  return getGroupMapKey(pushId, symbol, tier, platform, platformOption);
+  const mapKey = getGroupMapKey(pushId, symbol, tier, platform, platformOption);
+  return job.manifestVariant ? `${mapKey}-variant` : mapKey;
 };
 
 export const findGroupElement = function findGroupElement(job) {
@@ -360,6 +362,7 @@ export const getComparableJobKey = (job) =>
 // first scheduled with, and the ones that ran a different set of manifests.
 // The earliest job (lowest id) of each name defines its scheduled manifests,
 // so retriggers stay with the original and backfills are split out.
+// Each job's ``manifestVariant`` flag is set to match the section it lands in.
 export const splitJobsByManifestVariant = (jobs) => {
   const firstJobByName = {};
 
@@ -375,7 +378,10 @@ export const splitJobsByManifestVariant = (jobs) => {
   const variantJobs = [];
   jobs.forEach((job) => {
     const first = firstJobByName[job.job_type_name];
-    if (job.manifest_hash && first.manifest_hash !== job.manifest_hash) {
+    job.manifestVariant = Boolean(
+      job.manifest_hash && first.manifest_hash !== job.manifest_hash,
+    );
+    if (job.manifestVariant) {
       variantJobs.push(job);
     } else {
       scheduledJobs.push(job);

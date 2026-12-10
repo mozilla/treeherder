@@ -192,7 +192,19 @@ def test_get_test_manifest_info_hash_differs_for_subset():
     assert (full_info["count"], subset_info["count"]) == (3, 1)
 
 
-@pytest.mark.parametrize("test_paths", [None, "", "not json", '["a.toml"]'])
+@pytest.mark.parametrize(
+    "test_paths",
+    [
+        None,
+        "",
+        "not json",
+        '["a.toml"]',
+        '{"bc": "a.toml"}',
+        '{"bc": [{}]}',
+        '{"bc": ["a.toml", 1]}',
+        '{"bc": ["a.toml"], "mochitest": null}',
+    ],
+)
 def test_get_test_manifest_info_without_usable_test_paths(test_paths):
     assert get_test_manifest_info(_test_task(test_paths)) is None
 

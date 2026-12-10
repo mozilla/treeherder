@@ -1,5 +1,6 @@
 import { useMemo, useCallback, memo } from 'react';
 import PropTypes from 'prop-types';
+import { useLocation } from 'react-router';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
@@ -30,19 +31,27 @@ function PushJobs({
     [repoName, push.id, push.revision],
   );
 
-  // Only show the variant heading when at least one of its jobs passes the filters
+  // Watch the URL so the variant section re-evaluates when the selection changes
+  const location = useLocation();
+  const selectedTaskRun = useMemo(
+    () => new URLSearchParams(location.search).get('selectedTaskRun'),
+    [location.search],
+  );
+
+  // Only show the variant heading when at least one of its jobs is visible.
+  // Like Platform, the selected job stays visible even when filtered out.
   const hasVisibleVariantJobs = useMemo(
     () =>
       variantPlatforms.some((platform) =>
         platform.groups.some((group) =>
           group.jobs.some(
             (job) =>
-              filterModel.showJob(job) &&
+              (filterModel.showJob(job) || job.task_run === selectedTaskRun) &&
               (job.state !== 'runnable' || runnableVisible),
           ),
         ),
       ),
-    [variantPlatforms, filterModel, runnableVisible],
+    [variantPlatforms, filterModel, runnableVisible, selectedTaskRun],
   );
 
   const renderPlatform = (platform) => (

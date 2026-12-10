@@ -12,6 +12,7 @@ import {
   getTaskRun,
   getComparableJobKey,
   splitJobsByManifestVariant,
+  getJobGroupMapKey,
 } from '../../../ui/helpers/job';
 import * as jobButtonRegistry from '../../../ui/hooks/useJobButtonRegistry';
 import * as locationHelpers from '../../../ui/helpers/location';
@@ -706,6 +707,26 @@ describe('job helpers', () => {
 
       expect(scheduledJobs.map((job) => job.id).sort()).toEqual([1, 2, 4]);
       expect(variantJobs.map((job) => job.id)).toEqual([3]);
+      expect(backfill.manifestVariant).toBe(true);
+      expect(scheduled.manifestVariant).toBe(false);
+    });
+
+    it('getJobGroupMapKey gives variant jobs a different group key', () => {
+      const job = {
+        push_id: 1,
+        job_group_symbol: 'M',
+        tier: 1,
+        platform: 'linux64',
+        platform_option: 'opt',
+      };
+      const scheduledKey = getJobGroupMapKey(job);
+
+      expect(getJobGroupMapKey({ ...job, manifestVariant: true })).toBe(
+        `${scheduledKey}-variant`,
+      );
+      expect(getJobGroupMapKey({ ...job, manifestVariant: false })).toBe(
+        scheduledKey,
+      );
     });
 
     it('splitJobsByManifestVariant does not split jobs without fingerprints', () => {
