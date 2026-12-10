@@ -8,6 +8,12 @@ from treeherder.perf.models import (
     PerformanceAlertSummary,
     PerformanceSignature,
 )
+from treeherder.perf.utils import (
+    BUG_DAYS,
+    CRITICAL_BUG_DAYS,
+    CRITICAL_TRIAGE_DAYS,
+    TRIAGE_DAYS,
+)
 
 
 def add_alert(summary, signature, severity=None):
@@ -118,7 +124,7 @@ def test_critical_alert_shortens_the_summary_deadlines(
 
     test_perf_alert_summary.refresh_from_db()
 
-    assert test_perf_alert_summary.get_due_days() == (1, 2)
+    assert test_perf_alert_summary.get_due_days() == (CRITICAL_TRIAGE_DAYS, CRITICAL_BUG_DAYS)
     assert test_perf_alert_summary.triage_due_date < normal_triage_due
     assert test_perf_alert_summary.bug_due_date < normal_bug_due
 
@@ -132,7 +138,7 @@ def test_a_normal_summary_keeps_the_current_deadlines(test_perf_alert_summary, t
 
     test_perf_alert_summary.refresh_from_db()
 
-    assert test_perf_alert_summary.get_due_days() == (2, 4)
+    assert test_perf_alert_summary.get_due_days() == (TRIAGE_DAYS, BUG_DAYS)
     assert test_perf_alert_summary.triage_due_date == normal_triage_due
 
 
@@ -256,7 +262,7 @@ def test_parent_deadlines_extend_once_its_critical_alerts_are_reassigned(
     reassign(critical, test_perf_alert_summary_2)
 
     test_perf_alert_summary.refresh_from_db()
-    assert test_perf_alert_summary.get_due_days() == (2, 4)
+    assert test_perf_alert_summary.get_due_days() == (TRIAGE_DAYS, BUG_DAYS)
     assert test_perf_alert_summary.triage_due_date > critical_triage_due
 
 
@@ -379,5 +385,5 @@ def test_deadlines_extend_once_the_critical_alert_is_invalid(
     critical.save()
 
     test_perf_alert_summary.refresh_from_db()
-    assert test_perf_alert_summary.get_due_days() == (2, 4)
+    assert test_perf_alert_summary.get_due_days() == (TRIAGE_DAYS, BUG_DAYS)
     assert test_perf_alert_summary.triage_due_date > critical_triage_due
