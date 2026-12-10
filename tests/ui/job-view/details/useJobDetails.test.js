@@ -304,6 +304,19 @@ describe('useJobDetails', () => {
     ).toEqual([]);
   });
 
+  it("takes the revision from the job when its push isn't loaded yet", async () => {
+    const jobA = makeJob({ push_revision: 'def456' });
+    const { result } = renderJobDetails({
+      selectedJob: jobA,
+      currentRepo,
+      pushList: [],
+      frameworks,
+    });
+    await waitUntilLoaded(result);
+
+    expect(result.current.jobRevision).toBe('def456');
+  });
+
   describe('for a job already opened', () => {
     const pushList = [{ id: 10, revision: 'abc123' }];
     const jobB = makeJob({ id: 2, task_id: 'TASK_B' });
