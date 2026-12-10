@@ -55,6 +55,37 @@ def test_performance_signatures_list_hits_replica(client, test_perf_signature):
     assert len(replica_ctx.captured_queries) > 0
 
 
+def test_performance_platforms_list_hits_replica(client, test_perf_signature):
+    with CaptureQueriesContext(connections["read_replica"]) as replica_ctx:
+        response = client.get(
+            reverse(
+                "performance-signatures-platforms-list",
+                kwargs={"project": test_perf_signature.repository.name},
+            )
+        )
+
+    assert response.status_code == 200
+    assert response.json() == [test_perf_signature.platform.platform]
+    assert len(replica_ctx.captured_queries) > 0, (
+        "Expected the platforms queryset to be evaluated before the routing flag is cleared"
+    )
+
+
+def test_replica_loaded_instance_saves_to_primary():
+    """An instance read through the replica must write back to the primary."""
+    PerformanceFramework.objects.create(name="talos", enabled=True)
+    framework = PerformanceFramework.objects.using("read_replica").get(name="talos")
+    framework.enabled = False
+
+    with CaptureQueriesContext(connections["read_replica"]) as replica_ctx:
+        framework.save()
+
+    assert not any(
+        q["sql"].lstrip().upper().startswith("UPDATE") for q in replica_ctx.captured_queries
+    )
+    assert PerformanceFramework.objects.get(name="talos").enabled is False
+
+
 def test_performance_summary_hits_replica(client, test_perf_signature):
     with CaptureQueriesContext(connections["read_replica"]) as replica_ctx:
         response = client.get(

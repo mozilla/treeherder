@@ -278,7 +278,11 @@ class PerformancePlatformViewSet(ReadReplicaMixin, viewsets.ViewSet):
         if frameworks:
             signature_data = signature_data.filter(framework__in=frameworks)
 
-        return Response(signature_data.values_list("platform__platform", flat=True).distinct())
+        # Evaluate here: DRF renders the Response after dispatch() returns, by
+        # which point ReadReplicaMixin has cleared its routing flag.
+        return Response(
+            list(signature_data.values_list("platform__platform", flat=True).distinct())
+        )
 
 
 class PerformanceFrameworkViewSet(ReadReplicaMixin, viewsets.ReadOnlyModelViewSet):
