@@ -59,14 +59,14 @@ def get_test_manifest_info(task):
     except (TypeError, ValueError):
         logger.debug("Unparseable MOZHARNESS_TEST_PATHS: %s", test_paths)
         return None
-    if not isinstance(manifests_by_suite, dict):
+    if not isinstance(manifests_by_suite, dict) or not all(
+        isinstance(manifests, list) and all(isinstance(m, str) for m in manifests)
+        for manifests in manifests_by_suite.values()
+    ):
+        logger.debug("Malformed MOZHARNESS_TEST_PATHS: %s", test_paths)
         return None
 
-    normalized = {
-        suite: sorted(set(manifests))
-        for suite, manifests in manifests_by_suite.items()
-        if isinstance(manifests, list)
-    }
+    normalized = {suite: sorted(set(manifests)) for suite, manifests in manifests_by_suite.items()}
     canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"))
 
     info = {

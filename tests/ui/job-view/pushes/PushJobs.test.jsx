@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 
 import PushJobs from '../../../../ui/job-view/pushes/PushJobs';
 
@@ -16,6 +17,9 @@ const makePlatform = (name, jobs) => ({
   option: 'opt',
   groups: [{ symbol: '', tier: 1, mapKey: name, jobs }],
 });
+
+const render = (ui, { url = '/jobs?repo=autoland' } = {}) =>
+  rtlRender(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>);
 
 describe('PushJobs', () => {
   const defaultProps = {
@@ -71,5 +75,25 @@ describe('PushJobs', () => {
     );
 
     expect(screen.queryByTestId('manifest-variant-jobs')).toBeNull();
+  });
+
+  it('keeps the variant section when its filtered-out job is selected', () => {
+    render(
+      <PushJobs
+        {...defaultProps}
+        filterModel={{ showJob: (job) => job.id !== 2 }}
+        platforms={[makePlatform('linux', [{ id: 1, state: 'completed' }])]}
+        variantPlatforms={[
+          makePlatform('windows', [
+            { id: 2, state: 'completed', task_run: 'abc.0' },
+          ]),
+        ]}
+      />,
+      { url: '/jobs?repo=autoland&selectedTaskRun=abc.0' },
+    );
+
+    expect(screen.getByTestId('manifest-variant-jobs')).toContainElement(
+      screen.getByTestId('platform-windows'),
+    );
   });
 });
