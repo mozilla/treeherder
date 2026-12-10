@@ -1,4 +1,4 @@
-import { summaryStatusMap } from '../perfherder/perf-helpers/constants';
+import { alertStatusMap } from '../perfherder/perf-helpers/constants';
 import {
   addResultsLink,
   getFrameworkName,
@@ -59,9 +59,9 @@ export default class BrowsertimeAlertsExtraData {
 
   shouldHaveVideoLinks(alert) {
     return (
-      alert.status !== summaryStatusMap.reassigned &&
-      alert.status !== summaryStatusMap.downstream &&
-      alert.status !== summaryStatusMap.invalid &&
+      alert.status !== alertStatusMap.reassigned &&
+      alert.status !== alertStatusMap.downstream &&
+      alert.status !== alertStatusMap.invalid &&
       alert.is_regression === true
     );
   }

@@ -17,6 +17,7 @@ import {
   getTTest,
   getCounterMap,
   getStatus,
+  getSummaryStatus,
   containsText,
   getFrameworkName,
   getInitializedAlerts,
@@ -259,15 +260,38 @@ describe('getCounterMap', () => {
 
 describe('getStatus', () => {
   it('returns status name for status number', () => {
-    const result = getStatus(summaryStatusMap.investigating);
+    const result = getStatus(summaryStatusMap.assigned);
 
-    expect(result).toBe('investigating');
+    expect(result).toBe('assigned');
   });
 
-  it('handles untriaged status', () => {
-    const result = getStatus(summaryStatusMap.untriaged);
+  it('handles new status', () => {
+    const result = getStatus(summaryStatusMap.new);
 
-    expect(result).toBe('untriaged');
+    expect(result).toBe('new');
+  });
+});
+
+describe('getSummaryStatus', () => {
+  it('returns only the status for an unresolved summary', () => {
+    expect(getSummaryStatus({ status: summaryStatusMap.assigned })).toBe(
+      'assigned',
+    );
+  });
+
+  it('adds the resolution for a resolved summary', () => {
+    expect(
+      getSummaryStatus({
+        status: summaryStatusMap.resolved,
+        resolution: 'invalid',
+      }),
+    ).toBe('resolved as invalid');
+  });
+
+  it('returns only the status when a resolved summary has no resolution', () => {
+    expect(
+      getSummaryStatus({ status: summaryStatusMap.resolved, resolution: null }),
+    ).toBe('resolved');
   });
 });
 

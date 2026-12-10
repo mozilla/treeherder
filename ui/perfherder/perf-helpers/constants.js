@@ -89,23 +89,23 @@ export const phPlatformsIconsMap = {
 
 export const summaryStatusMap = {
   'all statuses': -2,
-  'all regressions': -1,
-  untriaged: 0,
-  // Positioned here (instead of appending) so they show up in the dropdown under "untriaged"
-  'untriaged regressions': 10,
-  'untriaged improvements': 11,
-  downstream: 1,
-  // Reassigned is in the performance_alert_summary model but it isn't a valid status parameter
-  // with get requests
-  reassigned: 2,
-  invalid: 3,
-  improvement: 4,
-  investigating: 5,
-  wontfix: 6,
-  fixed: 7,
-  backedout: 8,
-  infra: 9,
+  new: 0,
+  assigned: 1,
+  resolved: 2,
 };
+
+// statuses a summary can't have a resolution in
+export const unresolvedStatuses = ['new', 'assigned'];
+
+// resolutions that "hide related and invalid" filters out
+export const relatedAndInvalidResolutions = [
+  'downstream',
+  'reassigned',
+  'invalid',
+  'infra',
+];
+
+export const backedOutTag = 'backed-out';
 
 export const alertStatusMap = {
   untriaged: 0,
@@ -127,6 +127,15 @@ export const bugResolutionMap = {
   worksforme: 6,
   incomplete: 7,
   moved: 8,
+};
+
+export const resolutionMap = {
+  'all resolutions': null,
+  valid: 'valid',
+  invalid: 'invalid',
+  infra: 'infra',
+  downstream: 'downstream',
+  reassigned: 'reassigned',
 };
 
 export const changeTypeOptions = [

@@ -278,6 +278,14 @@ def fixture_create_perf_datum():
 
 @pytest.fixture
 def test_repository(django_db_reset_sequences):
+    # The reset rewinds the sequence to 1, but a data migration may have already
+    # seeded a tag, which would make the next tag insert collide with it.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT setval(pg_get_serial_sequence('performance_tag', 'id'), "
+            "COALESCE((SELECT MAX(id) FROM performance_tag), 0) + 1, false)"
+        )
+
     th_models.RepositoryGroup.objects.get_or_create(name="development", description="")
 
     r = th_models.Repository.objects.create(

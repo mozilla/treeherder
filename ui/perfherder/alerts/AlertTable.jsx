@@ -371,11 +371,8 @@ export default class AlertTable extends React.Component {
           {filteredAlerts.length > 0 && alertSummary && (
             <Form>
               <Container fluid className="bg-lightgray border">
-                <Row className="px-0 max-width-default">
-                  <Col
-                    xs={10}
-                    className="text-left alert-summary-header-element"
-                  >
+                <Row className="px-0 max-width-default flex-nowrap">
+                  <Col className="text-left alert-summary-header-element">
                     <Form.Group className="d-inline-flex align-items-top">
                       <SelectAlertsDropdown
                         setSelectedAlerts={this.setSelectedAlerts}
@@ -396,7 +393,7 @@ export default class AlertTable extends React.Component {
                       />
                     </Form.Group>
                   </Col>
-                  <Col className="d-flex justify-content-end p-2">
+                  <Col xs="auto" className="d-flex justify-content-end p-2">
                     <StatusDropdown
                       alertSummary={alertSummary}
                       updateState={(state) => this.setState(state)}
