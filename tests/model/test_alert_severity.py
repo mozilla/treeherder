@@ -311,3 +311,73 @@ def test_summary_severity_is_cleared_when_no_alert_carries_one(
     test_perf_alert_summary.refresh_from_db()
 
     assert test_perf_alert_summary.severity is None
+
+
+@pytest.mark.parametrize("status", [PerformanceAlert.INVALID, PerformanceAlert.INFRA])
+def test_invalid_or_infra_critical_alert_lowers_the_summary_severity(
+    test_perf_alert_summary, test_perf_signature, test_perf_signature_2, status
+):
+    critical = add_alert(
+        test_perf_alert_summary, test_perf_signature, PerformanceSignature.CRITICAL
+    )
+    add_alert(test_perf_alert_summary, test_perf_signature_2, PerformanceSignature.NORMAL)
+
+    critical.status = status
+    critical.save()
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.severity == PerformanceSignature.NORMAL
+
+
+def test_summary_has_no_severity_once_all_alerts_are_invalid_or_infra(
+    test_perf_alert_summary, test_perf_signature, test_perf_signature_2
+):
+    critical = add_alert(
+        test_perf_alert_summary, test_perf_signature, PerformanceSignature.CRITICAL
+    )
+    subcritical = add_alert(
+        test_perf_alert_summary, test_perf_signature_2, PerformanceSignature.SUBCRITICAL
+    )
+
+    critical.status = PerformanceAlert.INVALID
+    critical.save()
+    subcritical.status = PerformanceAlert.INFRA
+    subcritical.save()
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.severity is None
+
+
+def test_critical_alert_counts_again_once_it_is_no_longer_invalid(
+    test_perf_alert_summary, test_perf_signature, test_perf_signature_2
+):
+    critical = add_alert(
+        test_perf_alert_summary, test_perf_signature, PerformanceSignature.CRITICAL
+    )
+    add_alert(test_perf_alert_summary, test_perf_signature_2, PerformanceSignature.NORMAL)
+    critical.status = PerformanceAlert.INVALID
+    critical.save()
+
+    critical.status = PerformanceAlert.UNTRIAGED
+    critical.save()
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.severity == PerformanceSignature.CRITICAL
+
+
+def test_deadlines_extend_once_the_critical_alert_is_invalid(
+    test_perf_alert_summary, test_perf_signature, test_perf_signature_2
+):
+    critical = add_alert(
+        test_perf_alert_summary, test_perf_signature, PerformanceSignature.CRITICAL
+    )
+    add_alert(test_perf_alert_summary, test_perf_signature_2, PerformanceSignature.NORMAL)
+    test_perf_alert_summary.refresh_from_db()
+    critical_triage_due = test_perf_alert_summary.triage_due_date
+
+    critical.status = PerformanceAlert.INVALID
+    critical.save()
+
+    test_perf_alert_summary.refresh_from_db()
+    assert test_perf_alert_summary.get_due_days() == (2, 4)
+    assert test_perf_alert_summary.triage_due_date > critical_triage_due
