@@ -13,6 +13,8 @@ from treeherder.log_parser.failureline import get_group_results, write_failure_l
 # Imported before the test_job fixture replaces tasks.parse_logs with a mock.
 from treeherder.log_parser.tasks import parse_logs, store_failure_lines
 from treeherder.model.models import FailureLine, Group, GroupStatus, Job, JobLog
+from treeherder.utils import line_stream
+from treeherder.utils.line_stream import OversizedLine
 
 from ..sampledata import SampleData
 
@@ -575,7 +577,7 @@ def test_fetch_log_streams_and_stops_at_cutoff(test_job, monkeypatch):
     """The errorsummary log must be streamed line by line (never loaded whole)
     and reading must stop once FAILURE_LINES_CUTOFF + 1 lines are consumed."""
     from treeherder.log_parser import failureline
-    from treeherder.utils.http import ITER_LINES_CHUNK_SIZE
+    from treeherder.utils.line_stream import CHUNK_SIZE
 
     cutoff = 5
     monkeypatch.setattr(settings, "FAILURE_LINES_CUTOFF", cutoff)
@@ -597,7 +599,7 @@ def test_fetch_log_streams_and_stops_at_cutoff(test_job, monkeypatch):
     store_failure_lines(log_obj)
 
     assert calls == [("http://x/es.log", {"stream": True})]
-    assert fake.iter_content_kwargs == {"chunk_size": ITER_LINES_CHUNK_SIZE}
+    assert fake.iter_content_kwargs == {"chunk_size": CHUNK_SIZE}
     assert fake.closed
     assert FailureLine.objects.count() == cutoff + 1
     assert FailureLine.objects.filter(action="truncated").count() == 1
@@ -805,50 +807,16 @@ def small_line_limit(monkeypatch):
     monkeypatch.setattr(failureline, "OVERSIZED_LINE_TAIL_BYTES", 300)
 
 
-def test_iter_raw_lines_splits_across_chunks(small_line_limit):
-    long_line = b"x" * 5000
-    body = b"first\r\n\nsecond\n" + long_line + b"\nlast"
-    raw = list(failureline._iter_raw_lines(FakeChunkedResponse(body, chunk_size=7)))
-
-    assert raw[:3] == [b"first\r", b"", b"second"]
-    oversized = raw[3]
-    assert isinstance(oversized, failureline._OversizedLine)
-    assert oversized.size == len(long_line)
-    assert oversized.head == long_line[:300]
-    assert oversized.tail == long_line[-300:]
-    assert raw[4:] == [b"last"]
-
-
-def test_iter_raw_lines_memory_is_bounded_by_the_line_limit():
-    """A 40 MB line (the poison errorsummary lines were 36 MB) must not be held
-    in memory whole."""
-    import tracemalloc
-
-    chunk = b"x" * (1024 * 1024)
-
-    class FortyMegLine(FakeStreamingResponse):
-        def iter_content(self, **kwargs):
-            yield b'{"action": "crash", "stackwalk_stdout": "'
-            for _ in range(40):
-                yield chunk
-            yield b'", "line": 1}\n'
-
-    tracemalloc.start()
-    try:
-        (raw,) = failureline._iter_raw_lines(FortyMegLine([]))
-        peak = tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
-
-    assert isinstance(raw, failureline._OversizedLine)
-    assert raw.size > 40 * 1024 * 1024
-    assert peak < 3 * failureline.MAX_ERRORSUMMARY_LINE_BYTES
+def _oversized(start):
+    return OversizedLine(
+        start, failureline.OVERSIZED_LINE_HEAD_BYTES, failureline.OVERSIZED_LINE_TAIL_BYTES
+    )
 
 
 def test_salvage_oversized_crash_line(small_line_limit):
     stack = "Crash reason:  SIGSEGV\n" + 'frame "x" é\n' * 500
     raw_line = json.dumps(_crash_record(stack)).encode()
-    oversized = failureline._OversizedLine(raw_line[:1001])
+    oversized = _oversized(raw_line[:1001])
     oversized.add(raw_line[1001:])
 
     record = failureline._salvage_oversized_line(oversized)
@@ -866,7 +834,7 @@ def test_salvage_oversized_crash_line(small_line_limit):
 @pytest.mark.parametrize("cut", ["\\u00", "\\", "\\ud83d", "\\ud83d\\ude"])
 def test_salvage_drops_an_escape_cut_off_by_the_head(cut):
     head = b'{"action": "crash", "line": 3, "stackwalk_stdout": "abc' + cut.encode()
-    oversized = failureline._OversizedLine(head)
+    oversized = _oversized(head)
 
     record = failureline._salvage_oversized_line(oversized)
 
@@ -881,7 +849,7 @@ def test_salvage_handles_arrays_without_catastrophic_backtracking():
         b'"ids": [' + b"1" * 40 + b', {"nested": 1}], "stack": "abc'
     )
     started = time.monotonic()
-    record = failureline._salvage_oversized_line(failureline._OversizedLine(head))
+    record = failureline._salvage_oversized_line(_oversized(head))
 
     assert time.monotonic() - started < 1
     assert record["known_intermittent"] == ["FAIL", "TIMEOUT"]
@@ -891,7 +859,7 @@ def test_salvage_handles_arrays_without_catastrophic_backtracking():
 def test_salvage_returns_none_without_action_and_line(small_line_limit):
     # The huge value is the last one, so the tail does not hold ``line`` either.
     raw_line = json.dumps({"action": "crash", "stackwalk_stdout": "x" * 5000}).encode()
-    oversized = failureline._OversizedLine(raw_line)
+    oversized = _oversized(raw_line)
 
     assert failureline._salvage_oversized_line(oversized) is None
 
@@ -961,3 +929,29 @@ def test_parse_logs_gives_up_on_errorsummary_after_three_attempts(test_job, monk
 
     log_obj.refresh_from_db()
     assert log_obj.status == JobLog.FAILED
+
+
+def test_store_error_summary_stops_at_the_size_limit(
+    activate_responses, test_repository, test_job, monkeypatch, caplog
+):
+    """A log over MAX_ERRORSUMMARY_BYTES keeps the records read before the limit."""
+    records = [
+        json.dumps({"action": "log", "line": n, "level": "ERROR", "message": "m" * 100})
+        for n in range(1, 51)
+    ]
+    body = "\n".join(records) + "\n"
+    monkeypatch.setattr(failureline, "MAX_ERRORSUMMARY_BYTES", len(body) // 2)
+    # The limit is checked per chunk read, so read in small chunks.
+    monkeypatch.setattr(line_stream, "CHUNK_SIZE", 512)
+    log_url = "http://my-log.mozilla.org"
+    responses.add(responses.GET, log_url, body=body.encode(), status=200)
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    store_failure_lines(log_obj)
+
+    stored = sorted(FailureLine.objects.values_list("line", flat=True))
+    assert 0 < len(stored) < 50
+    assert stored == list(range(1, len(stored) + 1))
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.PARSED
+    assert "Stopped reading errorsummary log" in caplog.text

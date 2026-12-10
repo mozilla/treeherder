@@ -2,14 +2,27 @@ import logging
 
 import newrelic.agent
 
-from treeherder.utils.http import ITER_LINES_CHUNK_SIZE, make_request
+from treeherder.utils.http import make_request
+from treeherder.utils.line_stream import (
+    OversizedLine,
+    ResponseTooLargeError,
+    iter_bounded_lines,
+)
 
-from .artifactbuilders import LogViewerArtifactBuilder
-from .parsers import EmptyPerformanceDataError
+from .artifactbuilders import ArtifactBuilderBase, LogViewerArtifactBuilder
 
 logger = logging.getLogger(__name__)
 # Max log size in bytes we will download (prior to decompression).
 MAX_DOWNLOAD_SIZE_IN_BYTES = 5 * 1024 * 1024
+# Max log size in bytes after decompression. The limit above only applies when the
+# response has a Content-Length, and that is the compressed size: logs compress
+# about 25x, so real logs just under it are about 125 MB once decompressed. This
+# catches logs with no Content-Length and ones that compress unusually well.
+MAX_DECOMPRESSED_LOG_BYTES = 256 * 1024 * 1024
+# Builders only look at the first ``MAX_LINE_LENGTH`` characters of a line, and in
+# UTF-8 those always fit in 4 bytes each, so a longer line is cut to this many bytes
+# as it is read instead of being held whole (a single line can be tens of MB).
+MAX_LINE_BYTES = ArtifactBuilderBase.MAX_LINE_LENGTH * 4
 
 
 class ArtifactBuilderCollection:
@@ -43,13 +56,7 @@ class ArtifactBuilderCollection:
     -------------
     * Parses out content for use in a visual Log Parser
     * Parsers:
-    * ErrorParser
-
-    PerformanceDataArtifactBuilder (not used by default)
-    -------------
-    * Builds an artifact from performance data
-    * Parsers:
-    * PerformanceParser"""
+    * ErrorParser"""
 
     def __init__(self, url, builders=None):
         """
@@ -95,18 +102,26 @@ class ArtifactBuilderCollection:
             if download_size_in_bytes > MAX_DOWNLOAD_SIZE_IN_BYTES:
                 raise LogSizeError(f"Download size of {download_size_in_bytes} bytes exceeds limit")
 
-            # Lines must be explicitly decoded since `iter_lines()`` returns bytes by default
-            # and we cannot use its `decode_unicode=True` mode, since otherwise Unicode newline
-            # characters such as `\u0085` (which can appear in test output) are treated the same
-            # as `\n` or `\r`, and so split into unwanted additional lines by `iter_lines()`.
-            for line in response.iter_lines(chunk_size=ITER_LINES_CHUNK_SIZE):
-                for builder in self.builders:
-                    try:
-                        # Using `replace` to prevent malformed unicode (which might possibly exist
-                        # in test message output) from breaking parsing of the rest of the log.
-                        builder.parse_line(line.decode("utf-8", "replace"))
-                    except EmptyPerformanceDataError:
-                        logger.warning("We have parsed an empty PERFHERDER_DATA for %s", self.url)
+            lines = iter_bounded_lines(
+                response,
+                MAX_LINE_BYTES,
+                max_total_bytes=MAX_DECOMPRESSED_LOG_BYTES,
+                head_bytes=MAX_LINE_BYTES,
+                tail_bytes=0,
+            )
+            try:
+                for line in lines:
+                    if isinstance(line, OversizedLine):
+                        line = line.head
+                    # Decode each line rather than the whole response, so Unicode line
+                    # separators such as `\u0085` (which can appear in test output) don't
+                    # split lines, and `replace` so malformed unicode can't break parsing
+                    # of the rest of the log.
+                    text = line.decode("utf-8", "replace")
+                    for builder in self.builders:
+                        builder.parse_line(text)
+            except ResponseTooLargeError as e:
+                raise LogSizeError(str(e)) from e
 
         # gather the artifacts from all builders
         for builder in self.builders:
@@ -114,10 +129,7 @@ class ArtifactBuilderCollection:
             # in case the artifact needs clean-up/summarising.
             builder.finish_parse()
             name = builder.name
-            artifact = builder.get_artifact()
-            if name == "performance_data" and not artifact[name]:
-                continue
-            self.artifacts[name] = artifact
+            self.artifacts[name] = builder.get_artifact()
 
 
 class LogSizeError(Exception):
