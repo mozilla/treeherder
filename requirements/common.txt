@@ -738,9 +738,9 @@ distlib==0.3.9 \
     --hash=sha256:47f8c22fd27c27e25a65601af709b38e4f0a45ea4fc2e710f65755fa8caaaf87 \
     --hash=sha256:a60f20dea646b8a33f3e7772f74dc0b2d0772d2837ee1342a00645c81edf9403
     # via virtualenv
-django==6.0.11 \
-    --hash=sha256:409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed \
-    --hash=sha256:54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e
+django==6.1.4 \
+    --hash=sha256:15426d60693e8d1cdeb73cbbb776a2222a6953cf9e16de32e303bd9581e3cbef \
+    --hash=sha256:941282c664a01ab88c5d895c53ddcd30bb171df880a8f21cae526823ee6ce57b
     # via
     #   -r requirements/common.in
     #   django-cors-headers
