@@ -578,12 +578,17 @@ class PerformanceAlertSummary(PerformanceAlertSummaryBase):
         # alerts reach a summary over time, since generate_alerts runs per signature,
         # so the most severe one is only known once they have all landed.
         # A reassigned alert only counts for the summary it was moved to, while a downstream
-        # one keeps counting for the summary it came from and not for the one it went to
+        # one keeps counting for the summary it came from and not for the one it went to.
+        # Invalid and infra alerts are not actionable, so they don't count at all
         rank = PerformanceSignature.SEVERITY_RANK
-        severities = PerformanceAlert.objects.filter(
-            (Q(summary=self) & ~Q(status=PerformanceAlert.REASSIGNED))
-            | Q(related_summary=self, status=PerformanceAlert.REASSIGNED)
-        ).values_list("severity", flat=True)
+        severities = (
+            PerformanceAlert.objects.filter(
+                (Q(summary=self) & ~Q(status=PerformanceAlert.REASSIGNED))
+                | Q(related_summary=self, status=PerformanceAlert.REASSIGNED)
+            )
+            .exclude(status__in=(PerformanceAlert.INVALID, PerformanceAlert.INFRA))
+            .values_list("severity", flat=True)
+        )
 
         self.severity = max(severities, key=lambda severity: rank.get(severity, 0), default=None)
 

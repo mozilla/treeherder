@@ -253,6 +253,29 @@ def test_undoing_a_reassignment_restores_the_parent_severity_through_the_api(
     assert severity_of(authorized_sheriff_client, test_perf_alert_summary_2) is None
 
 
+@pytest.mark.parametrize("status", [PerformanceAlert.INVALID, PerformanceAlert.INFRA])
+def test_marking_a_critical_alert_invalid_or_infra_lowers_the_severity(
+    authorized_sheriff_client,
+    push_stored,
+    test_repository,
+    critical_alert_with_sibling,
+    test_perf_alert_summary,
+    status,
+):
+    resp = authorized_sheriff_client.put(
+        reverse("performance-alerts-list") + "bulk-update/",
+        {
+            "alert_ids": [critical_alert_with_sibling.id],
+            "status": status,
+            "related_summary_id": None,
+        },
+        format="json",
+    )
+    assert resp.status_code == 200
+
+    assert severity_of(authorized_sheriff_client, test_perf_alert_summary) == "normal"
+
+
 def test_reassign_different_repository(
     authorized_sheriff_client,
     push_stored,
