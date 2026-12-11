@@ -91,16 +91,22 @@ class TelemetryProbe:
     def lower_is_better(self):
         return self.monitor_info.get("lower_is_better")
 
+    @property
+    def labels(self):
+        """The labels to monitor in a labeled probe. All labels are monitored when empty."""
+        return self.monitor_info.get("labels", [])
+
     def get_change_detection_technique(self):
         return self.monitor_info.get("change_detection_technique", DEFAULT_CHANGE_DETECTION)
 
     def should_file_bug(self):
-        # Only file bugs when alert is set to True
-        return self.monitor_info.get("alert", False)
+        # Only file bugs when generate_bug is set to True. The alert field is
+        # replaced by generate_bug, and is only used while probes are transitioned.
+        return self.monitor_info.get("generate_bug", self.monitor_info.get("alert", False))
 
     def should_email(self):
-        # Only produce emails when alert is undefined or set to False
-        return not self.monitor_info.get("alert", False)
+        # Only produce emails when bugs aren't being filed
+        return not self.should_file_bug()
 
     def should_detect_changes(self):
         return self.monitor_info.get("detect_changes", False)
@@ -168,9 +174,12 @@ class TelemetryProbe:
                 )
 
     def verify_probe_definition(self):
-        if self.monitor_info.get("alert", False) and not self.monitor_info.get(
-            "bugzilla_notification_emails"
-        ):
+        if not isinstance(self.labels, list):
+            raise TelemetryProbeValidationError(
+                self.name, f"`labels` must be a list of labels. Found: {type(self.labels)}"
+            )
+
+        if self.should_file_bug() and not self.monitor_info.get("bugzilla_notification_emails"):
             # This probe will produce bugs, so it needs to have the
             # bugzilla_notification_emails set
             raise TelemetryProbeValidationError(
