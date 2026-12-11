@@ -6,6 +6,7 @@ from os.path import abspath, dirname, join
 
 import environ
 from celery.schedules import crontab
+from corsheaders.defaults import default_headers
 from furl import furl
 from kombu import Exchange, Queue
 from statsd import StatsClient
@@ -353,6 +354,10 @@ DISALLOWED_USER_AGENTS = (
 # Auth0 setup
 AUTH0_DOMAIN = env("AUTH0_DOMAIN", default="auth.mozilla.auth0.com")
 AUTH0_CLIENTID = env("AUTH0_CLIENTID", default="q8fZZFfGEmSB2c5uSI8hOkKdDGXnlo5z")
+# PerfCompare signs in with its own Auth0 client.
+# /api/perfcompare/auth/sso/ accepts ID tokens issued to either client.
+# An empty value is ignored.
+PERFCOMPARE_AUTH0_CLIENTID = env("PERFCOMPARE_AUTH0_CLIENTID", default="")
 
 # Celery
 
@@ -443,6 +448,9 @@ CELERY_BEAT_SCHEDULE = {
 
 # CORS Headers
 CORS_ORIGIN_ALLOW_ALL = True  # allow requests from any host
+# PerfCompare (a different origin) sends the Auth0 tokens to /api/perfcompare/auth/sso/
+# using the same custom headers as /api/auth/login/, so the preflight must allow them.
+CORS_ALLOW_HEADERS = (*default_headers, "id-token", "access-token-expires-at")
 
 
 # Rest Framework

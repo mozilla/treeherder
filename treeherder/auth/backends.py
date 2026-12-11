@@ -1,6 +1,8 @@
 import json
 import logging
 import time
+from collections.abc import Iterable
+from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.models import Group, User
@@ -144,9 +146,16 @@ class AuthBackend:
         else:
             raise AuthenticationFailed("Unrecognized identity")
 
-    def _get_user_info(self, access_token, id_token):
+    def _get_user_info(
+        self,
+        access_token: str,
+        id_token: str,
+        audiences: Iterable[str] = (AUTH0_CLIENTID,),
+    ) -> dict[str, Any]:
         """
         Extracts the user info payload from the Id Token.
+
+        The token's `aud` must match one of `audiences` (empty entries are ignored).
 
         Example return value:
 
@@ -201,23 +210,28 @@ class AuthBackend:
         if not rsa_key:
             raise AuthError("Id token using unrecognised RSA key ID")
 
-        try:
-            # https://python-jose.readthedocs.io/en/latest/jwt/api.html#jose.jwt.decode
-            user_info = jwt.decode(
-                id_token,
-                rsa_key,
-                algorithms=["RS256"],
-                audience=AUTH0_CLIENTID,
-                access_token=access_token,
-                issuer="https://" + AUTH0_DOMAIN + "/",
-            )
-            return user_info
-        except jwt.ExpiredSignatureError:
-            raise AuthError("Id token is expired")
-        except jwt.JWTClaimsError:
-            raise AuthError("Incorrect claims: please check the audience and issuer")
-        except jwt.JWTError:
-            raise AuthError("Invalid header: Unable to parse authentication")
+        # python-jose only checks a single audience per decode, so try each one.
+        # Any other failure (bad signature, expiry, issuer, at_hash) fails the same
+        # way for every audience, so stopping at the first non-claims error is safe.
+        for audience in [aud for aud in audiences if aud]:
+            try:
+                # https://python-jose.readthedocs.io/en/latest/jwt/api.html#jose.jwt.decode
+                return jwt.decode(
+                    id_token,
+                    rsa_key,
+                    algorithms=["RS256"],
+                    audience=audience,
+                    access_token=access_token,
+                    issuer="https://" + AUTH0_DOMAIN + "/",
+                )
+            except jwt.ExpiredSignatureError:
+                raise AuthError("Id token is expired")
+            except jwt.JWTClaimsError:
+                continue
+            except jwt.JWTError:
+                raise AuthError("Invalid header: Unable to parse authentication")
+
+        raise AuthError("Incorrect claims: please check the audience and issuer")
 
     def _calculate_session_expiry(self, request, user_info):
         """Returns the number of seconds after which the Django session should expire."""
@@ -256,13 +270,30 @@ class AuthBackend:
         return min(seconds_until_expiry, settings.AUTH_MAX_SESSION_AGE_SECONDS)
 
     def authenticate(self, request):
+        user, _, seconds_until_expiry = self.authenticate_sso_tokens(
+            request, audiences=(AUTH0_CLIENTID,)
+        )
+        request.session.set_expiry(seconds_until_expiry)
+        return user
+
+    def authenticate_sso_tokens(
+        self, request, audiences: Iterable[str]
+    ) -> tuple[User, dict[str, Any], int]:
+        """
+        Verify the Auth0 tokens in `request`'s headers and upsert the matching user.
+
+        Returns the user, the verified ID token claims, and the number of seconds
+        until the SSO session should be treated as expired (already capped at
+        AUTH_MAX_SESSION_AGE_SECONDS). Has no session side effects, so it backs
+        both Treeherder's /auth/login/ and PerfCompare's token exchange.
+        """
         logger.debug("Authentication attempt started")
         try:
             access_token = self._get_access_token(request)
             id_token = self._get_id_token(request)
             logger.debug("Authentication tokens retrieved successfully")
 
-            user_info = self._get_user_info(access_token, id_token)
+            user_info = self._get_user_info(access_token, id_token, audiences)
             username = self._get_username_from_userinfo(user_info)
             is_sheriff = self._get_is_sheriff_from_userinfo(user_info)
             tracked_groups = self._get_tracked_groups_from_userinfo(user_info)
@@ -271,7 +302,7 @@ class AuthBackend:
 
             seconds_until_expiry = self._calculate_session_expiry(request, user_info)
             logger.debug(
-                "Updating session to expire in %i seconds for user %s",
+                "SSO session expires in %i seconds for user %s",
                 seconds_until_expiry,
                 username,
             )
@@ -280,8 +311,6 @@ class AuthBackend:
             hours = seconds_until_expiry // 3600
             minutes = (seconds_until_expiry % 3600) // 60
             logger.debug("Session will expire in %d hours and %d minutes", hours, minutes)
-
-            request.session.set_expiry(seconds_until_expiry)
 
             try:
                 user = User.objects.get(username=username)
@@ -314,7 +343,7 @@ class AuthBackend:
                         "(expected on silent renewals)",
                         username,
                     )
-                return user
+                return user, user_info, seconds_until_expiry
             except ObjectDoesNotExist:
                 # The user doesn't already exist, so create it since we allow
                 # anyone with SSO access to create an account on Treeherder.
@@ -324,7 +353,7 @@ class AuthBackend:
                 )
                 if groups_claim_present:
                     self._sync_sso_groups(user, tracked_groups)
-                return user
+                return user, user_info, seconds_until_expiry
         except AuthenticationFailed as e:
             logger.error("Authentication failed: %s", str(e))
             raise

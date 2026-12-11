@@ -5,7 +5,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.core.management import call_command
 from django.db import IntegrityError, connection
+from django.utils import timezone
 
+from treeherder.auth.perfcompare import issue_token
 from treeherder.model.data_cycling import (
     MaxRuntime,
     PerfherderCycler,
@@ -21,6 +23,7 @@ from treeherder.perf.exceptions import MaxRuntimeExceededError
 from treeherder.perf.models import (
     BackfillReport,
     MultiCommitDatum,
+    PerfCompareToken,
     PerformanceAlert,
     PerformanceAlertSummary,
     PerformanceDatum,
@@ -627,3 +630,26 @@ def test_empty_backfill_reports_arent_removed_if_not_enough_time_passed(
     PerfherderCycler(10_000, 0).cycle()
 
     assert BackfillReport.objects.filter(summary_id=empty_backfill_report.summary_id).exists()
+
+
+@pytest.mark.django_db
+def test_stale_perfcompare_tokens_get_removed(test_perfcompare_user):
+    now = timezone.now()
+
+    def make_token(**fields):
+        token, _ = issue_token(test_perfcompare_user, expires_at=now + timedelta(minutes=30))
+        PerfCompareToken.objects.filter(pk=token.pk).update(**fields)
+        return token.pk
+
+    active = make_token()
+    recently_expired = make_token(expires=now - timedelta(hours=1))
+    recently_revoked = make_token(revoked_at=now - timedelta(hours=1))
+    long_expired = make_token(expires=now - timedelta(days=2))
+    long_revoked = make_token(revoked_at=now - timedelta(days=2))
+
+    PerfherderCycler(10_000, 0).cycle()
+
+    remaining = set(PerfCompareToken.objects.values_list("pk", flat=True))
+    assert remaining == {active, recently_expired, recently_revoked}
+    assert long_expired not in remaining
+    assert long_revoked not in remaining
