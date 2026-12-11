@@ -394,7 +394,7 @@ class Sherlock:
                 probe.monitor_info = {
                     "lower_is_better": True,
                     "detect_changes": True,
-                    "alert": False,
+                    "generate_bug": False,
                     "notification_emails": [DEFAULT_ALERT_EMAIL],
                 }
 
@@ -484,8 +484,9 @@ class Sherlock:
 
         Labeled probe types (e.g. labeled_timing_distribution) hold a separate
         timeseries for each of their labels so all of them need to be queried, and
-        alerted on, individually. Probes that aren't labeled have a single
-        timeseries which is denoted here with a `None` label.
+        alerted on, individually. The `labels` setting of a probe can be used to
+        limit which of its labels are analyzed. Probes that aren't labeled have a
+        single timeseries which is denoted here with a `None` label.
 
         :return list: The labels to analyze, or `[None]` for unlabeled probes.
         """
@@ -504,6 +505,9 @@ class Sherlock:
         except Exception:
             logger.info(f"Failed to get the labels of {probe.name}: {traceback.format_exc()}")
             return []
+
+        if probe.labels:
+            labels = [label for label in labels if label in probe.labels]
 
         if label_filter:
             labels = [label for label in labels if label == label_filter]

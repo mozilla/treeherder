@@ -258,6 +258,51 @@ class TestTelemetryProbeBugAndEmailDecisions:
 
         assert probe.should_email() is True
 
+    @pytest.mark.parametrize(
+        "monitor,expected",
+        [
+            ({"generate_bug": True}, True),
+            ({"generate_bug": False}, False),
+            # generate_bug takes precedence over alert
+            ({"generate_bug": False, "alert": True}, False),
+            ({"generate_bug": True, "alert": False}, True),
+        ],
+    )
+    def test_generate_bug_decides_bugs_and_emails(self, base_metric_info, monitor, expected):
+        """Test generate_bug is used over alert to decide between bugs and emails."""
+        base_metric_info["data"]["monitor"] = {
+            "bugzilla_notification_emails": ["email@fake.fake.com"],
+            **monitor,
+        }
+        probe = TelemetryProbe(base_metric_info)
+
+        assert probe.should_file_bug() is expected
+        assert probe.should_email() is not expected
+
+
+class TestTelemetryProbeLabels:
+    def test_labels_default_to_empty(self, metric_info_with_bool_true):
+        """Test no labels are selected when the labels field isn't set."""
+        probe = TelemetryProbe(metric_info_with_bool_true)
+
+        assert probe.labels == []
+
+    def test_labels_from_monitor_field(self, base_metric_info):
+        """Test labels are parsed from the monitor field."""
+        base_metric_info["data"]["monitor"] = {"labels": ["http", "https"]}
+        probe = TelemetryProbe(base_metric_info)
+
+        assert probe.labels == ["http", "https"]
+
+    def test_labels_must_be_a_list(self, base_metric_info):
+        """Test validation fails when labels isn't a list."""
+        base_metric_info["data"]["monitor"] = {"labels": "http"}
+
+        with pytest.raises(TelemetryProbeValidationError) as exc_info:
+            TelemetryProbe(base_metric_info)
+
+        assert "`labels` must be a list of labels" in str(exc_info.value)
+
 
 class TestTelemetryProbeNotificationEmails:
     def test_get_notification_emails_from_bugzilla_field(self, metric_info_with_alert):
@@ -347,6 +392,17 @@ class TestTelemetryProbeValidation:
 
         assert "bugzilla_notification_emails" in str(exc_info.value)
         assert "must be set to valid Bugzilla account emails" in str(exc_info.value)
+
+    def test_verify_probe_definition_generate_bug_missing_emails_raises_error(
+        self, base_metric_info
+    ):
+        """Test validation fails with generate_bug=True but missing bugzilla_notification_emails."""
+        base_metric_info["data"]["monitor"] = {"generate_bug": True}
+
+        with pytest.raises(TelemetryProbeValidationError) as exc_info:
+            TelemetryProbe(base_metric_info)
+
+        assert "bugzilla_notification_emails" in str(exc_info.value)
 
     def test_verify_probe_definition_monitor_only(self, metric_info_with_monitor_only):
         """Test validation passes with alert=False."""
