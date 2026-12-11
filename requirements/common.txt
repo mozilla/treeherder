@@ -2961,9 +2961,9 @@ tabulate==0.9.0 \
     --hash=sha256:0095b12bf5966de529c0feb1fa08671671b3368eec77d7ef7ab114be2c068b3c \
     --hash=sha256:024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f
     # via mozci
-taskcluster==118.0.0 \
-    --hash=sha256:0010c6ca4191bf8761200de6d612683d9222ce60cd45ea1d590998e694f8d36f \
-    --hash=sha256:5bdcdc98a92f7976d07ab7cb65c1ec38603293073ca08efc122fc1000c033ce0
+taskcluster==118.0.1 \
+    --hash=sha256:a5dde5a6de3a4dbe7aa48f8ea5613cb6849fa41edbbbe8dd523a3cd473ded678 \
+    --hash=sha256:ea0ad5b93d2dac7e18e37da987a3fca5f17248049d02f26d24b10050f8725842
     # via
     #   -r requirements/common.in
     #   mozci
