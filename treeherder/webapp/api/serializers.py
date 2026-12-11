@@ -30,6 +30,17 @@ class UserSerializer(serializers.ModelSerializer):
         fields = ["username", "is_superuser", "is_staff", "email"]
 
 
+class PerfCompareUserSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    display_name = serializers.CharField(read_only=True)
+    can_file_bugs = serializers.BooleanField(read_only=True)
+
+
+class PerfCompareMeSerializer(serializers.Serializer):
+    user = PerfCompareUserSerializer(read_only=True)
+
+
 class RepositoryGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.RepositoryGroup

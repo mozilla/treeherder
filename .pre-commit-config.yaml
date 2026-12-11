@@ -33,6 +33,10 @@ repos:
     - id: mypy
       # Add --strict once we have more coverage
       args: [--ignore-missing-imports, --follow-imports=skip, --disable-error-code=misc]
-      entry: mypy treeherder/webapp/api/performance_data.py
+      entry: >-
+        mypy
+        treeherder/webapp/api/performance_data.py
+        treeherder/webapp/api/perfcompare_auth.py
+        treeherder/auth/perfcompare.py
       pass_filenames: false
-      files: treeherder/webapp/api/performance_data.py
+      files: ^treeherder/(webapp/api/(performance_data|perfcompare_auth)|auth/perfcompare)\.py$
