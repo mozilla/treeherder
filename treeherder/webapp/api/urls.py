@@ -20,6 +20,7 @@ from treeherder.webapp.api import (
     jobs,
     machine_platforms,
     note,
+    perfcompare_auth,
     performance_data,
     push,
     refdata,
@@ -155,6 +156,9 @@ default_router.register(
 )
 default_router.register(r"bugzilla", bugzilla.BugzillaViewSet, basename="bugzilla")
 default_router.register(r"auth", auth.AuthViewSet, basename="auth")
+default_router.register(
+    r"perfcompare/auth", perfcompare_auth.PerfCompareAuthViewSet, basename="perfcompare-auth"
+)
 default_router.register(r"changelog", changelog.ChangelogViewSet, basename="changelog")
 
 urlpatterns = [
