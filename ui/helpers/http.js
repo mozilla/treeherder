@@ -66,7 +66,9 @@ export const getData = async function getData(url, options = {}, retried = false
 
   const contentType = response.headers.get('content-type');
 
-  if (contentType && contentType !== 'application/json' && failureStatus) {
+  // A failure whose body isn't JSON (an HTML error page, or the dev-server
+  // proxy's plain-text 504 with no Content-Type) must not reach .json().
+  if (failureStatus && !contentType?.includes('application/json')) {
     const errorMessage = processErrorMessage(
       `${failureStatus}: ${response.statusText}`,
       failureStatus,
