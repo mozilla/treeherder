@@ -14,8 +14,8 @@ from typing import Any, NoReturn
 from urllib.parse import urlencode
 
 import django_filters
+import meteorjson as orjson
 import numpy as np
-import orjson
 from cliffs_delta import cliffs_delta
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
