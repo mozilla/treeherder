@@ -7,7 +7,7 @@
  * Auth0 tokens are still valid. The helpers must silently re-establish the
  * backend session and retry once before surfacing an auth error.
  */
-import { create, update, destroy } from '../../../ui/helpers/http';
+import { create, update, destroy, getData } from '../../../ui/helpers/http';
 
 const mockRecoverSession = jest.fn();
 const mockLogout = jest.fn();
@@ -157,6 +157,56 @@ describe('http helpers: in-tab session recovery', () => {
     const result = await create('/api/project/autoland/note/', {});
 
     expect(mockRecoverSession).not.toHaveBeenCalled();
+    expect(result.failureStatus).toBe(400);
+  });
+});
+
+describe('getData: error responses that are not JSON', () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    global.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('returns the failure without parsing when the error has no content-type', async () => {
+    // The dev-server proxy answers a dropped upstream connection with a
+    // plain-text 504 and no Content-Type header.
+    const json = jest
+      .fn()
+      .mockRejectedValue(new SyntaxError('JSON.parse: unexpected character'));
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 504,
+      statusText: 'Gateway Timeout',
+      headers: { get: () => null },
+      json,
+    });
+
+    const result = await getData('/api/jobs/?push_id=1');
+
+    expect(json).not.toHaveBeenCalled();
+    expect(result.failureStatus).toBe(504);
+    expect(result.data).toContain('504');
+  });
+
+  it('still parses a JSON error body that carries a charset', async () => {
+    const json = jest.fn().mockResolvedValue({ detail: 'Bad request' });
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 400,
+      statusText: 'Bad Request',
+      headers: { get: () => 'application/json; charset=utf-8' },
+      json,
+    });
+
+    const result = await getData('/api/jobs/?push_id=1');
+
+    expect(json).toHaveBeenCalledTimes(1);
     expect(result.failureStatus).toBe(400);
   });
 });
