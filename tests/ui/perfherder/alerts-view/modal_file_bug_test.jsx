@@ -107,3 +107,31 @@ test('Submit button should be active when user is logged in', async () => {
   const submitButton = getByText('File Bug');
   expect(submitButton).toBeEnabled();
 });
+
+test('the bug number is prefilled with the culprit when the modal is opened', async () => {
+  const props = {
+    toggle: () => {},
+    updateAndClose: () => {},
+    header: 'File Regression for',
+    title: 'Bug Number',
+    submitButtonText: 'File Bug',
+    user: testUser,
+    initialValue: 123456,
+  };
+  const { rerender, getByPlaceholderText, getByText } = render(
+    <FileBugModal showModal={false} {...props} />,
+  );
+
+  rerender(<FileBugModal showModal {...props} />);
+
+  expect(await waitFor(() => getByPlaceholderText('123456'))).toHaveValue(
+    '123456',
+  );
+  expect(getByText('File Bug for 123456')).toBeInTheDocument();
+});
+
+test('the bug number is not prefilled without a culprit', async () => {
+  const { getByPlaceholderText } = testFileBugModal();
+
+  expect(getByPlaceholderText('123456')).toHaveValue('');
+});

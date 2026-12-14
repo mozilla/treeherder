@@ -188,6 +188,9 @@ beforeAll(() => {
   ]);
 
   fetchMock.mock(getApiUrl(endpoints.performanceTags), testPerformanceTags);
+
+  // the alert header looks up the bugs of its push for the Confirm culprit button
+  fetchMock.mock(/\/api\/project\/[^/]+\/push\//, { results: [] });
 });
 
 test('toggle buttons should filter alert summary and alerts by selected filter', async () => {
@@ -554,7 +557,7 @@ test('selecting an alert and marking it as invalid only updates that alert', asy
     expect(alertCheckbox2).toHaveProperty('checked', false);
   });
 
-  let invalidButton = await waitFor(() => getByText('Mark invalid'));
+  const invalidButton = await waitFor(() => getByText('Mark invalid'));
 
   fireEvent.click(invalidButton);
   // alert has been updated
@@ -564,9 +567,9 @@ test('selecting an alert and marking it as invalid only updates that alert', asy
   });
 
   // action panel has closed and checkbox has reset
-  invalidButton = await waitForElementToBeRemoved(() =>
-    queryByText('Mark invalid'),
-  );
+  await waitFor(() => {
+    expect(queryByText('Mark invalid')).not.toBeInTheDocument();
+  });
 
   await waitFor(() => {
     expect(alertCheckbox1).toHaveProperty('checked', false);

@@ -39,8 +39,12 @@ const getStarredIds = (alerts) =>
 export default class AlertTable extends React.Component {
   constructor(props) {
     super(props);
+    this.statusDropdownRef = React.createRef();
+    this.isConfirmingCulprit = false;
     this.state = {
       alertSummary: null,
+      // bug id is only valid for the revision it was confirmed on
+      confirmedCulprit: null,
       downstreamIds: [],
       filteredAlerts: [],
       filteredAndSortedAlerts: [],
@@ -125,6 +129,52 @@ export default class AlertTable extends React.Component {
       this.getDownstreamList();
       this.updateFilteredAlerts(isStarRefresh);
     });
+  };
+
+  getCulpritBugId = () => {
+    const { confirmedCulprit, alertSummary } = this.state;
+    return confirmedCulprit?.revision === alertSummary.revision
+      ? confirmedCulprit.bugId
+      : null;
+  };
+
+  setCulpritBugId = (bugId) => {
+    const { alertSummary } = this.state;
+    this.setState({
+      confirmedCulprit: { revision: alertSummary.revision, bugId },
+    });
+  };
+
+  // Yes on the Confirm culprit modal: file a regression bug for a regression,
+  // or comment on the culprit bug for an improvement.
+  confirmCulprit = async (bugId, isRegression) => {
+    const { updateViewState } = this.props;
+    const statusDropdown = this.statusDropdownRef.current;
+    if (!statusDropdown || this.isConfirmingCulprit) return;
+
+    this.isConfirmingCulprit = true;
+    const action = isRegression
+      ? 'file the regression bug'
+      : 'comment on the bug';
+    try {
+      const { failureStatus, data } = isRegression
+        ? await statusDropdown.fileBug(bugId)
+        : await statusDropdown.addComment(bugId);
+      if (failureStatus) {
+        updateViewState({
+          errorMessages: [`Failed to ${action}: ${data || failureStatus}`],
+        });
+      } else {
+        // only remember the culprit once the action went through
+        this.setCulpritBugId(bugId);
+      }
+    } catch (error) {
+      updateViewState({
+        errorMessages: [`Failed to ${action}: ${error.message || error}`],
+      });
+    } finally {
+      this.isConfirmingCulprit = false;
+    }
   };
 
   getDownstreamList = () => {
@@ -393,11 +443,14 @@ export default class AlertTable extends React.Component {
                         updateAssignee={this.updateAssignee}
                         changeRevision={this.changeRevision}
                         updateViewState={updateViewState}
+                        culpritBugId={this.getCulpritBugId()}
+                        onConfirmCulprit={this.confirmCulprit}
                       />
                     </Form.Group>
                   </Col>
                   <Col className="d-flex justify-content-end p-2">
                     <StatusDropdown
+                      ref={this.statusDropdownRef}
                       alertSummary={alertSummary}
                       updateState={(state) => this.setState(state)}
                       repoModel={repoModel}
@@ -407,6 +460,7 @@ export default class AlertTable extends React.Component {
                       filteredAlerts={filteredAlerts}
                       frameworks={frameworks}
                       performanceTags={performanceTags}
+                      culpritBugId={this.getCulpritBugId()}
                     />
                   </Col>
                 </Row>
