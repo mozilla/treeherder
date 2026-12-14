@@ -281,3 +281,52 @@ def test_match_signatures(test_repository, chain, test_perf_signature, test_perf
         [other_options], test_repository, [test_perf_signature.id]
     )
     assert matched["signature_ids"] == []
+
+
+# --- Tests that wait for a task that never runs ------------------------------
+
+BUILD = "BuildTaskFFFFFFFFFFFFF"
+TOOLCHAIN = "ToolchainGGGGGGGGGGGGG"
+
+
+def _waiting_test(chain, hours=2):
+    _set_job(
+        chain["test"],
+        state="unscheduled",
+        result="unknown",
+        submit_time=timezone.now() - datetime.timedelta(hours=hours),
+    )
+
+
+def _task_graph(responses, toolchain_state):
+    # The test waits for a rebuilt build, which waits for a toolchain task.
+    responses[f"task/{TEST_TASK}/status"] = {"status": {"state": "unscheduled"}}
+    responses[f"task/{TEST_TASK}"] = {"dependencies": [BUILD]}
+    responses[f"task/{BUILD}/status"] = {"status": {"state": "unscheduled"}}
+    responses[f"task/{BUILD}"] = {"dependencies": [TOOLCHAIN]}
+    responses[f"task/{TOOLCHAIN}/status"] = {"status": {"state": toolchain_state}}
+
+
+def test_test_blocked_by_an_expired_upstream_task_is_done(test_repository, chain, taskcluster):
+    responses, _calls = taskcluster
+    _task_graph(responses, toolchain_state="exception")
+    _waiting_test(chain)
+    [backfill] = _status(test_repository)
+    assert backfill["status"] == backfill_status.DONE
+
+
+def test_test_that_can_still_run_keeps_the_chain_active(test_repository, chain, taskcluster):
+    responses, _calls = taskcluster
+    _task_graph(responses, toolchain_state="running")
+    _waiting_test(chain)
+    [backfill] = _status(test_repository)
+    assert backfill["status"] == backfill_status.ACTIVE
+
+
+def test_recent_unscheduled_test_is_not_checked(test_repository, chain, taskcluster):
+    responses, calls = taskcluster
+    _task_graph(responses, toolchain_state="exception")
+    _waiting_test(chain, hours=0)
+    [backfill] = _status(test_repository)
+    assert backfill["status"] == backfill_status.ACTIVE
+    assert not any(TEST_TASK in url for url in calls)

@@ -46,6 +46,11 @@ WINDOW = datetime.timedelta(hours=24)
 UNSCHEDULED_EXPIRY = datetime.timedelta(hours=72)
 # A finished action without a log after this long has no chain to follow.
 MISSING_LOG_GRACE = datetime.timedelta(hours=1)
+# An "unscheduled" test this old is checked in Taskcluster: when a task it
+# depends on (or one level further up) failed or expired, it never runs.
+BLOCKED_CHECK_AFTER = datetime.timedelta(minutes=30)
+BLOCKED_RECHECK = 10 * 60  # seconds between checks of a test that can still run
+FAILED_STATES = ("exception", "failed")
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
 FETCH_TIMEOUT = 5  # seconds, per Taskcluster request
@@ -224,6 +229,35 @@ def _fetch_log(url, parse):
     return parse(make_request(url, timeout=FETCH_TIMEOUT).text)
 
 
+def _fetch_blocked(root_url, task_id):
+    """
+    {"blocked": True} when the task can never run: it failed or expired itself,
+    or a task it depends on (directly or one level further up) did.
+    """
+
+    def queue(path):
+        url = taskcluster_urls.api(root_url, "queue", "v1", path)
+        return make_request(url, timeout=FETCH_TIMEOUT).json()
+
+    def state(tid):
+        return queue(f"task/{tid}/status")["status"]["state"]
+
+    if state(task_id) in FAILED_STATES:
+        return {"blocked": True}
+    waiting = []
+    for dependency in queue(f"task/{task_id}")["dependencies"]:
+        dependency_state = state(dependency)
+        if dependency_state in FAILED_STATES:
+            return {"blocked": True}
+        if dependency_state == "unscheduled":
+            waiting.append(dependency)
+    for dependency in waiting:
+        for upstream in queue(f"task/{dependency}")["dependencies"]:
+            if state(upstream) in FAILED_STATES:
+                return {"blocked": True}
+    return {"blocked": False}
+
+
 def compute_backfill_status(repository, budget=INLINE_FETCH_BUDGET, now=None):
     """Compute the status list for a repository (see module docstring)."""
     now = now or timezone.now()
@@ -352,6 +386,31 @@ def _compute_once(repository, fetcher, now):
                 test_task_ids[push_action_id] = parsed["task_id"]
     test_runs = _runs_by_task(repository, set(test_task_ids.values()))
 
+    # 3b. Tests that wait as "unscheduled" for a task that will never run.
+    blocked_tests = set()
+    recheck = int(now.timestamp() // BLOCKED_RECHECK)
+    for test_task_id, runs in test_runs.items():
+        latest = runs[-1]
+        submitted = latest["job__submit_time"]
+        if (
+            latest["job__state"] != "unscheduled"
+            or _is_finished(runs, now)
+            or submitted is None
+            or submitted > now - BLOCKED_CHECK_AFTER
+        ):
+            continue
+        if cache.get(_key("blocked", test_task_id)):
+            blocked_tests.add(test_task_id)
+            continue
+        # A test that can still run is checked again after BLOCKED_RECHECK.
+        checked = fetcher.get(
+            _key("blocked-check", test_task_id, recheck),
+            lambda tid=test_task_id: _fetch_blocked(repository.tc_root_url, tid),
+        )
+        if checked and checked["blocked"]:
+            cache.set(_key("blocked", test_task_id), True, timeout=IMMUTABLE_TTL)
+            blocked_tests.add(test_task_id)
+
     # 4. Target jobs (all runs) and push times.
     target_ids = {chain["target"] for _, chain in chains.values() if chain["target"]}
     target_rows = {}
@@ -387,7 +446,11 @@ def _compute_once(repository, fetcher, now):
             if push_action_id in unresolved_push_actions:
                 finished = False
             test_task_id = test_task_ids.get(push_action_id)
-            if test_task_id and not _is_finished(test_runs.get(test_task_id), now):
+            if (
+                test_task_id
+                and test_task_id not in blocked_tests
+                and not _is_finished(test_runs.get(test_task_id), now)
+            ):
                 finished = False
         earliest = min(
             (push_times[push_id] for push_id in backfilled_push_ids if push_id in push_times),
