@@ -987,3 +987,18 @@ export const getResultsMap = (results) => {
   });
   return { testNames, names, platforms, resultsMap };
 };
+
+// Returns the unique Bugzilla bug ids referenced in the summary (first line)
+// of the commit messages (e.g. "Bug 1234567 - Fix something"), in order of
+// first appearance. Like the job view, the message body is ignored since it
+// often cross-references unrelated bugs.
+export const extractBugIds = (comments = []) => {
+  const bugIds = [];
+  comments.forEach((comment) => {
+    [...(comment || '').split('\n')[0].matchAll(/\bbug\s+(\d+)/gi)].forEach((match) => {
+      const bugId = parseInt(match[1], 10);
+      if (!bugIds.includes(bugId)) bugIds.push(bugId);
+    });
+  });
+  return bugIds;
+};

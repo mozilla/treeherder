@@ -615,6 +615,7 @@ export default class StatusDropdown extends React.Component {
             )
           }
           header="File Regression Bug for"
+          initialValue={this.props.culpritBugId}
           title="Enter Bug Number"
           submitButtonText="File Bug"
           user={user}
@@ -636,6 +637,7 @@ export default class StatusDropdown extends React.Component {
             )
           }
           header="Request backout"
+          initialValue={this.props.culpritBugId}
           title="Enter Bug Number"
           submitButtonText="Request Backout"
           user={user}
@@ -817,4 +819,5 @@ StatusDropdown.propTypes = {
   updateViewState: PropTypes.func.isRequired,
   filteredAlerts: PropTypes.arrayOf(PropTypes.shape({})),
   performanceTags: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
+  culpritBugId: PropTypes.number,
 };
