@@ -362,25 +362,35 @@ class Commenter:
         variants.add("no_variant")  # this is an assumption, we might not always have this
         return variants
 
-    def get_bug_run_info(self, bug):
+    @staticmethod
+    def parse_platform(raw_data):
         all_platforms = ["linux", "mac", "windows", "android"]
+        for substr in raw_data.split("-"):
+            for os_name in all_platforms:
+                if os_name in substr:
+                    return substr, os_name, substr.replace(os_name, "")
+        return None
+
+    def get_bug_run_info(self, bug):
         info = BugRunInfo()
         raw_data = bug["job__signature__job_type_name"]
         # platform, os, version
-        info.platform = "linux"
-        info.os_name = "linux"
-        for substr in raw_data.split("-"):
-            if any((current_platform := platform) in substr for platform in all_platforms):
-                info.platform = substr
-                info.os_name = current_platform
-                info.os_version = substr.replace(info.os_name, "")
+        machine_platform = bug.get("job__machine_platform__platform") or ""
+        info.platform = machine_platform or "unknown"
+        platform_source = None
+        for source in (raw_data, machine_platform):
+            parsed = self.parse_platform(source)
+            if parsed:
+                info.platform, info.os_name, info.os_version = parsed
+                platform_source = source
                 break
         # architecture
-        info.arch = "x86"
-        if "x86_64" in raw_data or "-64" in raw_data:
-            info.arch = "x86_64"
-        elif "-aarch64" in raw_data:
-            info.arch = "aarch64"
+        if platform_source:
+            info.arch = "x86"
+            if "x86_64" in platform_source or "-64" in platform_source:
+                info.arch = "x86_64"
+            elif "-aarch64" in platform_source:
+                info.arch = "aarch64"
         # variant
         info.current_variant = self.get_test_variant(raw_data)
         info.variants.add(info.current_variant)
