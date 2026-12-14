@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from tests.conftest import create_perf_alert
 from treeherder.model.models import Job, MachinePlatform, Push
+from treeherder.perf import backfill_status
 from treeherder.perf.models import (
     PerformanceAlert,
     PerformanceDatum,
@@ -940,6 +941,56 @@ def test_perf_summary_missing_data_inconclusive_results(
     assert 6 not in push_ids, "Push with only superseded jobs should not appear in missing_data"
 
 
+def test_perf_summary_missing_data_running_retrigger_is_in_progress(
+    client, test_repository, test_perf_signature, test_perf_data
+):
+    """
+    A push with a failed job and a still-running retrigger should be reported as
+    'in_progress' (no backfill needed), not 'failed'.
+    """
+    _setup_missing_data_test_pushes(datetime.datetime(2024, 3, 1))
+    _sync_datum_timestamps(test_perf_signature)
+    template_job = _align_datum_jobs_to_signature(test_perf_signature)
+
+    push5_jobs = list(Job.objects.filter(push_id=5)[:2])
+    _configure_job(push5_jobs[0], template_job, result="testfailed", state="completed")
+    _configure_job(push5_jobs[1], template_job, result="unknown", state="running")
+
+    response = client.get(
+        reverse("performance-summary") + _missing_data_query_params(test_perf_signature)
+    )
+    assert response.status_code == 200
+
+    by_push = {m["push_id"]: m for m in response.json()[0]["missing_data"]}
+    assert by_push[5]["status"] == "in_progress"
+    assert by_push[5]["job_id"] is None
+
+
+def test_perf_summary_missing_data_unscheduled_job_is_in_progress(
+    client, test_repository, test_perf_signature, test_perf_data
+):
+    """
+    A backfilled test waits as 'unscheduled' until its build finishes. That push
+    should be reported as 'in_progress', not 'not_run'.
+    """
+    _setup_missing_data_test_pushes(datetime.datetime(2024, 5, 1))
+    _sync_datum_timestamps(test_perf_signature)
+    template_job = _align_datum_jobs_to_signature(test_perf_signature)
+
+    push5_job = Job.objects.filter(push_id=5).first()
+    push5_job.submit_time = datetime.datetime.now()
+    _configure_job(push5_job, template_job, result="unknown", state="unscheduled")
+
+    response = client.get(
+        reverse("performance-summary") + _missing_data_query_params(test_perf_signature)
+    )
+    assert response.status_code == 200
+
+    by_push = {m["push_id"]: m for m in response.json()[0]["missing_data"]}
+    assert by_push[5]["status"] == "in_progress"
+    assert by_push[5]["job_id"] is None
+
+
 def test_no_retriggers_perf_summary(
     client, push_stored, test_perf_signature, test_perf_signature_2, test_perf_data
 ):
@@ -1130,3 +1181,78 @@ def test_alert_summary_tasks_get_failure(client, test_perf_alert_summary):
     resp = client.get(reverse("performance-alertsummary-tasks"))
     assert resp.status_code == 400
     assert resp.json() == {"id": ["This field is required."]}
+
+
+def test_perf_summary_missing_data_stale_unscheduled_job_is_ignored(
+    client, test_repository, test_perf_signature, test_perf_data
+):
+    """
+    An 'unscheduled' job that never started within 72 hours never will: it must
+    not hide a failed job on the same push.
+    """
+    _setup_missing_data_test_pushes(datetime.datetime(2024, 6, 1))
+    _sync_datum_timestamps(test_perf_signature)
+    template_job = _align_datum_jobs_to_signature(test_perf_signature)
+
+    failed, stale = list(Job.objects.filter(push_id=5)[:2])
+    _configure_job(failed, template_job, result="testfailed", state="completed")
+    stale.submit_time = datetime.datetime.now() - datetime.timedelta(hours=73)
+    _configure_job(stale, template_job, result="unknown", state="unscheduled")
+
+    response = client.get(
+        reverse("performance-summary") + _missing_data_query_params(test_perf_signature)
+    )
+    assert response.status_code == 200
+
+    by_push = {m["push_id"]: m for m in response.json()[0]["missing_data"]}
+    assert by_push[5]["status"] == "failed"
+    assert by_push[5]["job_id"] == failed.id
+
+
+BACKFILL = {
+    "action_task_id": "ActionTaskAAAAAAAAAAAA",
+    "status": "active",
+    "platform": "linux64",
+    "option_collection_hash": "opt",
+    "job_type_name": "test-a",
+}
+
+
+def test_perf_backfills_returns_the_repository_status(client, test_repository, monkeypatch):
+    seen = []
+
+    def fake_status(repository):
+        seen.append(repository.name)
+        return [BACKFILL]
+
+    monkeypatch.setattr(backfill_status, "get_backfill_status", fake_status)
+    response = client.get(reverse("performance-backfills") + f"?repository={test_repository.name}")
+    assert response.status_code == 200
+    assert response.json() == [BACKFILL]
+    assert seen == [test_repository.name]
+
+
+def test_perf_backfills_matches_signatures(client, test_repository, monkeypatch):
+    monkeypatch.setattr(backfill_status, "get_backfill_status", lambda repository: [BACKFILL])
+    calls = []
+
+    def fake_match(backfills, repository, signature_ids):
+        calls.append(signature_ids)
+        return [{**backfill, "signature_ids": signature_ids} for backfill in backfills]
+
+    monkeypatch.setattr(backfill_status, "match_signatures", fake_match)
+    url = reverse("performance-backfills") + f"?repository={test_repository.name}"
+    response = client.get(url + "&signature=1&signature=2")
+    assert response.status_code == 200
+    assert response.json()[0]["signature_ids"] == [1, 2]
+    assert calls == [[1, 2]]
+
+
+def test_perf_backfills_validates_the_query(client, test_repository, monkeypatch):
+    monkeypatch.setattr(backfill_status, "get_backfill_status", lambda repository: [])
+    url = reverse("performance-backfills")
+    assert client.get(url).status_code == 400
+    assert client.get(url + "?repository=nope").status_code == 404
+    assert client.get(url + f"?repository={test_repository.name}&signature=x").status_code == 400
+    too_many = "".join(f"&signature={i}" for i in range(51))
+    assert client.get(url + f"?repository={test_repository.name}{too_many}").status_code == 400

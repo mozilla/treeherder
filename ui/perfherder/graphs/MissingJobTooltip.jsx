@@ -19,10 +19,23 @@ import PushModel from '../../models/push';
 import TaskclusterModel from '../../models/taskcluster';
 import { getAction } from '../../helpers/taskcluster';
 import Clipboard from '../../shared/Clipboard';
+import {
+  formatRequestedNote,
+  useRequestedActions,
+} from '../perf-helpers/requestedActions';
+import {
+  findActiveBackfill,
+  findQueuedJob,
+  previousPushTime,
+  trackBackfill,
+} from '../perf-helpers/backfillTracker';
 
 const STATUS_DISPLAY = {
   failed: { label: 'Job failed', className: 'text-danger' },
-  in_progress: { label: 'Job in progress', className: 'text-info' },
+  in_progress: {
+    label: 'Jobs queued or running — no backfill needed',
+    className: 'text-info',
+  },
   not_run: { label: 'Job not run', className: 'text-warning' },
 };
 
@@ -36,6 +49,7 @@ const MissingJobTooltip = ({
   testData,
   user,
   projects = [],
+  sharedBackfills = [],
   lockTooltip,
   closeTooltip,
   datum,
@@ -46,6 +60,17 @@ const MissingJobTooltip = ({
   const tooltipRef = useRef(null);
   const [tooltipHeight, setTooltipHeight] = useState(0);
   const prevHeightRef = useRef(0);
+  const { requested, markRequested, isPending, setPending } =
+    useRequestedActions(datum.repository_name, datum.jobId);
+  const activeBackfill = findActiveBackfill(sharedBackfills, {
+    jobId: datum.jobId,
+    signatureId: datum.signature_id,
+    pushId: datum.pushId,
+  });
+  const backfillBlocked = Boolean(
+    requested.backfill || activeBackfill || isPending('backfill'),
+  );
+  const requestedNote = formatRequestedNote(requested, activeBackfill);
 
   const testDetails = testData.find(
     (item) => item.signature_id === datum.signature_id,
@@ -137,6 +162,19 @@ const MissingJobTooltip = ({
       )
     : null;
 
+  // The status of this point may be minutes old: do not act on a failed
+  // point when another run of the job is already queued or running.
+  const isAlreadyQueued = async (job) => {
+    const queued = await findQueuedJob(currentRepo.name, job);
+    if (queued) {
+      notify(
+        'A run of this job is already queued or running on this push; no new request was sent.',
+        'warning',
+      );
+    }
+    return Boolean(queued);
+  };
+
   const retriggerJob = async () => {
     if (!currentRepo) {
       notify(
@@ -145,11 +183,19 @@ const MissingJobTooltip = ({
       );
       return;
     }
+    const { jobId } = datum;
+    setPending({ action: 'retrigger', jobId });
     try {
-      const job = await JobModel.get(currentRepo.name, datum.jobId);
-      await JobModel.retrigger([job], currentRepo, notify, 1);
+      const job = await JobModel.get(currentRepo.name, jobId);
+      if (await isAlreadyQueued(job)) return;
+      // Only a retrigger Taskcluster accepted counts as requested.
+      if (await JobModel.retrigger([job], currentRepo, notify, 1)) {
+        markRequested('retrigger', jobId);
+      }
     } catch (error) {
       notify(formatTaskclusterError(error), 'danger', { sticky: true });
+    } finally {
+      setPending(null);
     }
   };
 
@@ -165,10 +211,19 @@ const MissingJobTooltip = ({
       notify('Backfill is not available for try repositories.', 'warning');
       return;
     }
+    // Values of the clicked point: the tooltip may show another one when the
+    // request ends.
+    const { jobId, pushId, x: pointX, signature_id: signatureId } = datum;
+    const prevX = previousPushTime(
+      [...testDetails.data, ...(testDetails.missingData || [])],
+      pointX,
+    );
+    setPending({ action: 'backfill', jobId });
     try {
-      const job = await JobModel.get(currentRepo.name, datum.jobId);
+      const job = await JobModel.get(currentRepo.name, jobId);
+      if (await isAlreadyQueued(job)) return;
       const { id: decisionTaskId } = await PushModel.getDecisionTaskId(
-        datum.pushId,
+        pushId,
         notify,
       );
       const results = await TaskclusterModel.load(
@@ -177,7 +232,7 @@ const MissingJobTooltip = ({
         currentRepo,
       );
       const backfilltask = getAction(results.actions, 'backfill');
-      await TaskclusterModel.submit({
+      const actionTaskId = await TaskclusterModel.submit({
         action: backfilltask,
         decisionTaskId,
         taskId: results.originalTaskId,
@@ -186,8 +241,19 @@ const MissingJobTooltip = ({
         currentRepo,
       });
       notify('Request sent to backfill job via actions.json', 'success');
+      markRequested('backfill', jobId);
+      trackBackfill({
+        repositoryName: currentRepo.name,
+        signatureId,
+        jobId,
+        actionTaskId,
+        x: pointX.getTime(),
+        prevX,
+      });
     } catch (error) {
       notify(formatTaskclusterError(error), 'danger', { sticky: true });
+    } finally {
+      setPending(null);
     }
   };
 
@@ -281,6 +347,7 @@ const MissingJobTooltip = ({
                   variant="outline-darker-info"
                   size="sm"
                   onClick={retriggerJob}
+                  disabled={isPending('retrigger')}
                 >
                   retrigger
                 </Button>{' '}
@@ -288,9 +355,20 @@ const MissingJobTooltip = ({
                   variant="outline-darker-info"
                   size="sm"
                   onClick={backfillJob}
+                  disabled={backfillBlocked}
+                  title={
+                    backfillBlocked
+                      ? 'A backfill of this job is already requested or running'
+                      : undefined
+                  }
                 >
                   backfill
                 </Button>
+              </p>
+            )}
+            {requestedNote && (
+              <p className="small text-info" data-testid="requestedNote">
+                {requestedNote}
               </p>
             )}
             <p className="small text-white pt-2">
@@ -311,6 +389,7 @@ MissingJobTooltip.propTypes = {
   testData: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
   user: PropTypes.shape({}).isRequired,
   projects: PropTypes.arrayOf(PropTypes.shape({})),
+  sharedBackfills: PropTypes.arrayOf(PropTypes.shape({})),
   lockTooltip: PropTypes.bool.isRequired,
   closeTooltip: PropTypes.func.isRequired,
   datum: PropTypes.shape({}).isRequired,

@@ -26,12 +26,23 @@ import {
   phTimeRanges,
   phDefaultTimeRangeValue,
 } from '../perf-helpers/constants';
+import {
+  BACKFILL_REQUESTED_EVENT,
+  buildBackfillBoxes,
+  fetchSharedBackfills,
+  getTrackedBackfills,
+  sameBoxes,
+  untrackBackfills,
+} from '../perf-helpers/backfillTracker';
 import ErrorMessages from '../../shared/ErrorMessages';
 import ErrorBoundary from '../../shared/ErrorBoundary';
 import LoadingSpinner from '../../shared/LoadingSpinner';
 
 import LegendCard from './LegendCard';
 import GraphsViewControls from './GraphsViewControls';
+
+// How often the status of the backfills on the graph is checked.
+export const BACKFILL_CHECK_INTERVAL = 60 * 1000;
 
 function GraphsView({ projects, frameworks, user }) {
   const location = useLocation();
@@ -74,6 +85,12 @@ function GraphsView({ projects, frameworks, user }) {
   const [showTable, setShowTable] = useState(false);
   const [visibilityChanged, setVisibilityChanged] = useState(false);
   const [replicates, setReplicates] = useState(false);
+  // Red boxes for backfills that are still running.
+  const [backfillBoxes, setBackfillBoxes] = useState([]);
+  // Last good server answer about backfills (flat), also used by the tooltips.
+  const [sharedBackfills, setSharedBackfills] = useState([]);
+  const [localBackfillsVersion, setLocalBackfillsVersion] = useState(0);
+  const [backfillClock, setBackfillClock] = useState(() => Date.now());
 
   // Refs for latest state in async callbacks
   const timeRangeRef = useRef(timeRange);
@@ -312,6 +329,85 @@ function GraphsView({ projects, frameworks, user }) {
     },
     [createSeriesParams, createGraphObject],
   );
+
+  // Backfill status comes from the server (exact Taskcluster chain, shared by
+  // every sheriff). Each poll keeps the last good answer per repository, and
+  // an answer that arrives after a newer poll started is dropped.
+  const sharedByRepoRef = useRef({});
+  const backfillPollSeq = useRef(0);
+  const pollSharedBackfills = useCallback(async () => {
+    const seq = ++backfillPollSeq.current;
+    const signaturesByRepo = {};
+    testDataRef.current.forEach((series) => {
+      if (Number.isInteger(series.signature_id)) {
+        const ids = signaturesByRepo[series.repository_name] || [];
+        ids.push(series.signature_id);
+        signaturesByRepo[series.repository_name] = ids;
+      }
+    });
+    const answers = await Promise.all(
+      Object.entries(signaturesByRepo).map(async ([repositoryName, ids]) => {
+        try {
+          return [repositoryName, await fetchSharedBackfills(repositoryName, ids)];
+        } catch {
+          return [repositoryName, null]; // keep the last good answer
+        }
+      }),
+    );
+    if (seq !== backfillPollSeq.current) return;
+
+    const next = {};
+    answers.forEach(([repositoryName, answer]) => {
+      next[repositoryName] = answer ?? sharedByRepoRef.current[repositoryName] ?? [];
+    });
+    sharedByRepoRef.current = next;
+    const flat = Object.values(next).flat();
+    // Only update when something changed, so the chart is not redrawn.
+    setSharedBackfills((prev) =>
+      JSON.stringify(prev) === JSON.stringify(flat) ? prev : flat,
+    );
+  }, []);
+
+  // Recompute the boxes from the latest data, server answer, local records and
+  // clock (so a box expires after 24 hours even when polls fail).
+  useEffect(() => {
+    const { boxes, knownLocal } = buildBackfillBoxes({
+      testData,
+      sharedByRepo: sharedByRepoRef.current,
+      localRecords: getTrackedBackfills(),
+      now: backfillClock,
+    });
+    untrackBackfills(knownLocal);
+    setBackfillBoxes((prev) => (sameBoxes(prev, boxes) ? prev : boxes));
+  }, [testData, sharedBackfills, localBackfillsVersion, backfillClock]);
+
+  useEffect(() => {
+    if (testData.length) pollSharedBackfills();
+  }, [testData, pollSharedBackfills]);
+
+  useEffect(() => {
+    const tick = () => {
+      setBackfillClock(Date.now());
+      if (!document.hidden && testDataRef.current.length) {
+        pollSharedBackfills();
+      }
+    };
+    const id = setInterval(tick, BACKFILL_CHECK_INTERVAL);
+    const onVisible = () => {
+      if (!document.hidden) tick();
+    };
+    const onRequested = () => {
+      setLocalBackfillsVersion((version) => version + 1);
+      pollSharedBackfills();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(BACKFILL_REQUESTED_EVENT, onRequested);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(BACKFILL_REQUESTED_EVENT, onRequested);
+    };
+  }, [pollSharedBackfills]);
 
   const updateData = useCallback(
     async (signatureId, repositoryName, alertSummaryId, dataPointIndex) => {
@@ -627,6 +723,8 @@ function GraphsView({ projects, frameworks, user }) {
               highlightChangelogData={highlightChangelogData}
               highlightInitialDataPoints={highlightInitialDataPoints}
               showMissingJobs={showMissingJobs}
+              backfillBoxes={backfillBoxes}
+              sharedBackfills={sharedBackfills}
               highlightedRevisions={highlightedRevisions}
               highlightedToRevision={highlightedToRevision}
               highlightCommonAlerts={highlightCommonAlerts}

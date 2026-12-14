@@ -26,6 +26,15 @@ import TaskclusterModel from '../../models/taskcluster';
 import { notify } from '../../shared/stores/notificationStore';
 import { getAction } from '../../helpers/taskcluster';
 import { formatTaskclusterError } from '../../helpers/errorMessage';
+import {
+  formatRequestedNote,
+  useRequestedActions,
+} from '../perf-helpers/requestedActions';
+import {
+  findActiveBackfill,
+  previousPushTime,
+  trackBackfill,
+} from '../perf-helpers/backfillTracker';
 
 const GraphTooltip = ({
   testData,
@@ -33,6 +42,7 @@ const GraphTooltip = ({
   user,
   updateData,
   projects = [],
+  sharedBackfills = [],
   updateStateParams,
   lockTooltip,
   closeTooltip,
@@ -114,6 +124,18 @@ const GraphTooltip = ({
       tochange: dataPointDetails.revision,
     });
   }
+
+  const { requested, markRequested, isPending, setPending } =
+    useRequestedActions(testDetails.repository_name, dataPointDetails.jobId);
+  const activeBackfill = findActiveBackfill(sharedBackfills, {
+    jobId: dataPointDetails.jobId,
+    signatureId: testDetails.signature_id,
+    pushId: dataPointDetails.pushId,
+  });
+  const backfillBlocked = Boolean(
+    requested.backfill || activeBackfill || isPending('backfill'),
+  );
+  const requestedNote = formatRequestedNote(requested, activeBackfill);
 
   // Only a clicked graph point displays the tooltip jobs hyperlink
   const [fetchedJob, setFetchedJob] = useState(null);
@@ -197,11 +219,18 @@ const GraphTooltip = ({
       );
       return;
     }
+    const { jobId } = dataPointDetails;
+    setPending({ action: 'retrigger', jobId });
     try {
-      const job = await JobModel.get(currentRepo.name, dataPointDetails.jobId);
-      await JobModel.retrigger([job], currentRepo, notify, 1);
+      const job = await JobModel.get(currentRepo.name, jobId);
+      // Only a retrigger Taskcluster accepted counts as requested.
+      if (await JobModel.retrigger([job], currentRepo, notify, 1)) {
+        markRequested('retrigger', jobId);
+      }
     } catch (e) {
       notify(formatTaskclusterError(e), 'danger', { sticky: true });
+    } finally {
+      setPending(null);
     }
   };
 
@@ -219,10 +248,19 @@ const GraphTooltip = ({
       return;
     }
 
+    // Values of the clicked point: the tooltip may show another one when the
+    // request ends.
+    const { jobId, pushId, x: pointX } = dataPointDetails;
+    const { signature_id: signatureId } = testDetails;
+    const prevX = previousPushTime(
+      [...testDetails.data, ...(testDetails.missingData || [])],
+      pointX,
+    );
+    setPending({ action: 'backfill', jobId });
     try {
-      const job = await JobModel.get(currentRepo.name, dataPointDetails.jobId);
+      const job = await JobModel.get(currentRepo.name, jobId);
       const { id: decisionTaskId } = await PushModel.getDecisionTaskId(
-        dataPointDetails.pushId,
+        pushId,
         notify,
       );
       const results = await TaskclusterModel.load(
@@ -231,7 +269,7 @@ const GraphTooltip = ({
         currentRepo,
       );
       const backfilltask = getAction(results.actions, 'backfill');
-      await TaskclusterModel.submit({
+      const actionTaskId = await TaskclusterModel.submit({
         action: backfilltask,
         decisionTaskId,
         taskId: results.originalTaskId,
@@ -240,8 +278,19 @@ const GraphTooltip = ({
         currentRepo,
       });
       notify('Request sent to backfill job via actions.json', 'success');
+      markRequested('backfill', jobId);
+      trackBackfill({
+        repositoryName: currentRepo.name,
+        signatureId,
+        jobId,
+        actionTaskId,
+        x: pointX.getTime(),
+        prevX,
+      });
     } catch (e) {
       notify(formatTaskclusterError(e), 'danger', { sticky: true });
+    } finally {
+      setPending(null);
     }
   };
 
@@ -441,6 +490,7 @@ const GraphTooltip = ({
                       variant="outline-darker-info"
                       size="sm"
                       onClick={retriggerJob}
+                      disabled={isPending('retrigger')}
                     >
                       retrigger
                     </Button>{' '}
@@ -448,6 +498,12 @@ const GraphTooltip = ({
                       variant="outline-darker-info"
                       size="sm"
                       onClick={backfillJob}
+                      disabled={backfillBlocked}
+                      title={
+                        backfillBlocked
+                          ? 'A backfill of this job is already requested or running'
+                          : undefined
+                      }
                     >
                       backfill
                     </Button>
@@ -455,6 +511,11 @@ const GraphTooltip = ({
                 ) : (
                   <span>(log in as a sheriff to backfill/retrigger)</span>
                 )}
+              </p>
+            )}
+            {requestedNote && (
+              <p className="small text-info" data-testid="requestedNote">
+                {requestedNote}
               </p>
             )}
             <p className="small text-white pt-2">
@@ -485,6 +546,7 @@ GraphTooltip.propTypes = {
   user: PropTypes.shape({}).isRequired,
   updateData: PropTypes.func.isRequired,
   projects: PropTypes.arrayOf(PropTypes.shape({})),
+  sharedBackfills: PropTypes.arrayOf(PropTypes.shape({})),
 };
 
 export default GraphTooltip;

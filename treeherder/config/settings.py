@@ -433,6 +433,13 @@ CELERY_BEAT_SCHEDULE = {
         "relative": True,
         "options": {"queue": "pushlog"},
     },
+    # cached status of recent backfills, for the Perfherder graphs view
+    "refresh-perf-backfill-status-every-minute": {
+        "task": "refresh-perf-backfill-status",
+        "schedule": timedelta(minutes=1),
+        "relative": True,
+        "options": {"queue": "default"},
+    },
     "publish_stats": {
         "task": "publish-stats",
         "schedule": crontab(minute=f"*/{CELERY_STATS_PUBLICATION_DELAY}"),

@@ -48,12 +48,12 @@ from rest_framework.decorators import action
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.status import HTTP_400_BAD_REQUEST
+from rest_framework.status import HTTP_400_BAD_REQUEST, HTTP_404_NOT_FOUND
 from rest_framework.utils.encoders import JSONEncoder
 
 from treeherder.etl.common import to_timestamp
 from treeherder.model import models
-from treeherder.perf import stats
+from treeherder.perf import backfill_status, stats
 from treeherder.perf.alerts import AlertProperties, get_alert_properties
 from treeherder.perf.models import (
     BackfillRecord,
@@ -1358,7 +1358,6 @@ class PerformanceSummary(generics.ListAPIView):
                 repository_id=repo_id,
                 push_id__gte=min_push_id,
                 push_id__lte=max_push_id,
-                state__in=("pending", "running", "completed"),
                 job_type_id__in=all_expected_job_type_ids,
                 machine_platform_id__in=all_platform_ids,
                 option_collection_hash__in=all_option_hashes,
@@ -1370,6 +1369,7 @@ class PerformanceSummary(generics.ListAPIView):
                 "job_type_id",
                 "machine_platform_id",
                 "option_collection_hash",
+                "submit_time",
             ):
                 if job["push_id"] in candidate_push_id_set:
                     all_jobs_by_push[job["push_id"]].append(job)
@@ -1554,12 +1554,16 @@ class PerformanceSummary(generics.ListAPIView):
     _MISSING_FAILED_RESULTS = frozenset({"testfailed", "busted", "exception"})
     # Results with no definitive outcome — skip rather than flag a false positive.
     _MISSING_INCONCLUSIVE_RESULTS = frozenset({"retry", "superseded", "usercancel"})
+    # An "unscheduled" job (e.g. a backfilled test waiting for its build) that has
+    # not started after this long never will (its dependency failed).
+    UNSCHEDULED_EXPIRY = backfill_status.UNSCHEDULED_EXPIRY
 
     @staticmethod
     def _compute_missing_data_from_cache(item, sig_meta, all_candidate_pushes, all_jobs_by_push):
         """
         Return a list of pushes within the data's time range that produced no
-        PerformanceDatum for this signature, classified as 'failed' or 'not_run'.
+        PerformanceDatum for this signature, classified as 'in_progress', 'failed'
+        or 'not_run'.
         One entry per push (deduped).
 
         Uses pre-fetched dicts built before the loop so no DB queries are made here.
@@ -1586,6 +1590,7 @@ class PerformanceSummary(generics.ListAPIView):
         # since the DB query intentionally fetched all jobs for all signatures at once.
         completed_by_push = defaultdict(list)
         in_progress_push_ids = set()
+        unscheduled_cutoff = timezone.now() - PerformanceSummary.UNSCHEDULED_EXPIRY
         for push in candidate_pushes:
             for job in all_jobs_by_push.get(push["id"], []):
                 if (
@@ -1596,6 +1601,12 @@ class PerformanceSummary(generics.ListAPIView):
                     continue
                 if job["state"] == "completed":
                     completed_by_push[push["id"]].append(job)
+                elif job["state"] == "unscheduled" and (
+                    job["submit_time"] is None or job["submit_time"] < unscheduled_cutoff
+                ):
+                    # Never going to run: ignore it, so the push falls back to
+                    # its failed / not_run status and can be backfilled again.
+                    continue
                 else:
                     in_progress_push_ids.add(push["id"])
 
@@ -1604,19 +1615,19 @@ class PerformanceSummary(generics.ListAPIView):
         missing = []
         for push in candidate_pushes:
             jobs = completed_by_push.get(push["id"], [])
-            if not jobs:
-                # No completed jobs: either still running or never scheduled.
-                status = "in_progress" if push["id"] in in_progress_push_ids else "not_run"
+            if push["id"] in in_progress_push_ids:
+                # A matching job (original, retrigger or backfill) is still pending
+                # or running and may yet produce a datum, so no backfill is needed.
+                status = "in_progress"
+                job_id = None
+            elif not jobs:
+                # No jobs at all: never scheduled.
+                status = "not_run"
                 job_id = None
             elif all(job["result"] in inconclusive for job in jobs):
-                # All completed jobs are inconclusive (retried, superseded, cancelled).
-                # If a retry is still running, surface it as in_progress; otherwise skip
-                # to avoid a false-positive missing entry.
-                if push["id"] in in_progress_push_ids:
-                    status = "in_progress"
-                    job_id = None
-                else:
-                    continue
+                # All completed jobs are inconclusive (retried, superseded, cancelled):
+                # skip to avoid a false-positive missing entry.
+                continue
             elif any(job["result"] in failed for job in jobs):
                 status = "failed"
                 job_id = min(job["id"] for job in jobs if job["result"] in failed)
@@ -1688,6 +1699,48 @@ class PerformanceAlertSummaryTasks(generics.ListAPIView):
         serializer = self.get_serializer(alert_summary_data)
 
         return Response(data=serializer.data)
+
+
+class PerformanceBackfills(generics.ListAPIView):
+    """
+    Backfills requested in the last 24 hours on a repository, with their status
+    ("active" or "done"), the backfilled job (all runs) and the backfilled push
+    range, so every sheriff's graph can mark them. Read-only; the status is
+    computed by treeherder.perf.backfill_status and cached.
+    """
+
+    renderer_classes = [ORJSONRenderer]
+    MAX_SIGNATURES = 50
+
+    def list(self, request: Request) -> Response:
+        repository_name = request.query_params.get("repository")
+        if not repository_name:
+            return Response(
+                data={"repository": ["This field is required."]}, status=HTTP_400_BAD_REQUEST
+            )
+        repository = models.Repository.objects.filter(name=repository_name).first()
+        if repository is None:
+            return Response(
+                data={"repository": [f"Unknown repository {repository_name}."]},
+                status=HTTP_404_NOT_FOUND,
+            )
+        backfills = backfill_status.get_backfill_status(repository)
+
+        try:
+            signature_ids = [int(value) for value in request.query_params.getlist("signature")]
+        except ValueError:
+            return Response(
+                data={"signature": ["Signature ids must be integers."]},
+                status=HTTP_400_BAD_REQUEST,
+            )
+        if len(signature_ids) > self.MAX_SIGNATURES:
+            return Response(
+                data={"signature": [f"At most {self.MAX_SIGNATURES} signatures."]},
+                status=HTTP_400_BAD_REQUEST,
+            )
+        if signature_ids:
+            backfills = backfill_status.match_signatures(backfills, repository, signature_ids)
+        return Response(data=backfills)
 
 
 @dataclass(frozen=True)

@@ -42,6 +42,7 @@ export const endpoints = {
   frameworks: '/performance/framework/',
   issueTrackers: '/performance/issue-tracker/',
   summary: '/performance/summary/',
+  backfills: '/performance/backfills/',
   validityDashboard: '/performance/validity-dashboard/',
   performanceTags: '/performance/tag/',
 };

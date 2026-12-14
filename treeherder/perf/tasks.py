@@ -1,6 +1,7 @@
 import logging
 
 import newrelic.agent
+from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 
 from treeherder.model.models import Job, JobLog
@@ -89,3 +90,11 @@ def ingest_perfherder_data(job_id, job_log_ids):
 
     if first_exception:
         raise first_exception
+
+
+@shared_task(name="refresh-perf-backfill-status", soft_time_limit=5 * 60)
+def refresh_perf_backfill_status():
+    """Keep the cached backfill status (graphs view red boxes) warm."""
+    from treeherder.perf.backfill_status import refresh_all_backfill_status
+
+    refresh_all_backfill_status()

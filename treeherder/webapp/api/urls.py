@@ -179,6 +179,11 @@ urlpatterns = [
         name="performance-summary",
     ),
     re_path(
+        r"^performance/backfills/$",
+        performance_data.PerformanceBackfills.as_view(),
+        name="performance-backfills",
+    ),
+    re_path(
         r"^performance/alertsummary-tasks/$",
         performance_data.PerformanceAlertSummaryTasks.as_view(),
         name="performance-alertsummary-tasks",

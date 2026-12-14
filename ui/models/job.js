@@ -86,6 +86,8 @@ export default class JobModel {
     return JobModel.getList(options, config);
   }
 
+  // Resolves to true when every retrigger request was accepted by Taskcluster
+  // (errors are reported through `notify`, as before).
   static async retrigger(
     jobs,
     currentRepo,
@@ -103,11 +105,17 @@ export default class JobModel {
         decisionTaskIdMap ||
         (await PushModel.getDecisionTaskMap(pushIds, notify));
       const uniquePerPushJobs = groupBy(jobs, (job) => job.push_id);
+      const submissions = [];
 
       for (const [key, value] of Object.entries(uniquePerPushJobs)) {
         const decisionTaskId = taskIdMap[key].id;
 
-        TaskclusterModel.load(decisionTaskId, null, currentRepo, testMode)
+        const submission = TaskclusterModel.load(
+          decisionTaskId,
+          null,
+          currentRepo,
+          testMode,
+        )
           .then(async (results) => {
             const taskLabels = value.map((job) => job.job_type_name);
 
@@ -128,7 +136,7 @@ export default class JobModel {
               };
             }
 
-            await TaskclusterModel.submit({
+            return TaskclusterModel.submit({
               action: retriggerAction,
               decisionTaskId,
               taskId: null,
@@ -138,27 +146,36 @@ export default class JobModel {
               currentRepo,
               testMode,
             })
-              .then((actionTaskId) =>
+              .then((actionTaskId) => {
                 notify(
                   `Request sent to retrigger/add new jobs via actions.json (${actionTaskId})`,
-                ),
-              )
+                );
+                return true;
+              })
               .catch((error) => {
                 notify(
                   `Retrigger failed with Decision task: ${decisionTaskId}: ${error}`,
                   'danger',
                   { sticky: true },
                 );
+                return false;
               });
           })
-          .catch((error) => notify(error.message, 'danger', { sticky: true }));
+          .catch((error) => {
+            notify(error.message, 'danger', { sticky: true });
+            return false;
+          });
+        submissions.push(submission);
       }
+      const results = await Promise.all(submissions);
+      return results.length > 0 && results.every(Boolean);
     } catch (e) {
       notify(
         `Unable to retrigger/add ${jobTerm}.  ${formatTaskclusterError(e)}`,
         'danger',
         { sticky: true },
       );
+      return false;
     }
   }
 

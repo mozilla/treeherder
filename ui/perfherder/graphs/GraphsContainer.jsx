@@ -1,6 +1,6 @@
 // disabling due to a new bug with this rule: https://github.com/eslint/eslint/issues/12117
 /* eslint-disable no-unused-vars */
-import React from 'react';
+import React, { useState } from 'react';
 import { Row, Col } from 'react-bootstrap';
 import PropTypes from 'prop-types';
 import flatMap from 'lodash/flatMap';
@@ -27,6 +27,105 @@ const DOT_SIZE = 5;
 const CHART_WIDTH = 1350;
 
 const VictoryZoomSelectionContainer = createContainer('zoom', 'selection');
+
+export const BACKFILL_HOVER_TEXT = 'Backfilling: jobs are queued or running';
+
+const BACKFILL_LABEL_WIDTH = 100;
+const BACKFILL_LABEL_HEIGHT = 22;
+
+// All backfill boxes, drawn by one chart layer that is always present (so
+// adding or removing a box does not change the chart's children and Victory
+// does not rebuild the large scatter layers). Boxes are clipped to the plot,
+// and the "backfilling..." hover label is kept inside the visible part.
+export const BackfillBoxes = ({ scale, boxes = [] }) => {
+  const [hovered, setHovered] = useState(null);
+  if (!scale || !boxes.length) return null;
+
+  const [xA, xB] = scale.x.range();
+  const [yA, yB] = scale.y.range();
+  const left = Math.min(xA, xB);
+  const right = Math.max(xA, xB);
+  const top = Math.min(yA, yB);
+  const bottom = Math.max(yA, yB);
+  const clampX = (value) => Math.min(Math.max(value, left), right);
+
+  return (
+    <g data-testid="backfill-layer">
+      {boxes.map((box) => {
+        const rawStart = scale.x(box.x0);
+        const rawEnd = scale.x(box.x1);
+        if (rawEnd < left || rawStart > right) return null; // zoomed out of view
+        const start = clampX(rawStart);
+        const end = clampX(rawEnd);
+        const width = Math.max(end - start, 2);
+        const labelX = Math.min(
+          Math.max((start + end) / 2, left + BACKFILL_LABEL_WIDTH / 2),
+          right - BACKFILL_LABEL_WIDTH / 2,
+        );
+        const labelY = top + 28;
+        return (
+          <g
+            key={box.key}
+            data-testid="backfill-box"
+            onMouseEnter={() => setHovered(box.key)}
+            onMouseLeave={() => setHovered(null)}
+          >
+            <title>{BACKFILL_HOVER_TEXT}</title>
+            <rect
+              x={start}
+              y={top}
+              width={width}
+              height={bottom - top}
+              fill="red"
+              fillOpacity={0.12}
+            />
+            {rawStart >= left && (
+              <line x1={start} x2={start} y1={top} y2={bottom} stroke="red" strokeWidth={1.5} />
+            )}
+            {rawEnd <= right && (
+              <line x1={end} x2={end} y1={top} y2={bottom} stroke="red" strokeWidth={1.5} />
+            )}
+            {hovered === box.key && (
+              <g pointerEvents="none">
+                <rect
+                  x={labelX - BACKFILL_LABEL_WIDTH / 2}
+                  y={labelY - BACKFILL_LABEL_HEIGHT / 2}
+                  width={BACKFILL_LABEL_WIDTH}
+                  height={BACKFILL_LABEL_HEIGHT}
+                  rx={4}
+                  fill="white"
+                  stroke="red"
+                  strokeWidth={1}
+                />
+                <text
+                  x={labelX}
+                  y={labelY}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="black"
+                  fontSize={13}
+                  fontWeight="bold"
+                >
+                  backfilling...
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+};
+
+// A point in the middle of the visible (zoomed) range of the chart.
+export const backfillAnchor = (zoom, zoomDomain) => {
+  const [x0, x1] = zoom?.x || [zoomDomain.minX, zoomDomain.maxX];
+  const [y0, y1] = zoom?.y || [zoomDomain.minY, zoomDomain.maxY];
+  return {
+    x: new Date((Number(x0) + Number(x1)) / 2),
+    y: (Number(y0) + Number(y1)) / 2,
+  };
+};
 
 class GraphsContainer extends React.Component {
   infraChangeColor = '#d19900';
@@ -530,6 +629,7 @@ class GraphsContainer extends React.Component {
                 testData={this.props.testData}
                 user={this.props.user}
                 projects={this.props.projects}
+                sharedBackfills={this.props.sharedBackfills}
                 datum={datum}
               />
             }
@@ -580,6 +680,7 @@ class GraphsContainer extends React.Component {
       highlightCommonAlerts,
       highlightInitialDataPoints,
       showMissingJobs,
+      backfillBoxes = [],
     } = this.props;
     const {
       highlights,
@@ -686,6 +787,16 @@ class GraphsContainer extends React.Component {
                     />
                   }
                 >
+                  <VictoryScatter
+                    key="backfill-layer"
+                    name="backfill-layer"
+                    // One anchor point; the data component ignores it and
+                    // draws every box from the chart scale. Victory drops
+                    // points outside the visible domain, so it stays in the
+                    // middle of the zoomed range.
+                    data={[backfillAnchor(zoom, zoomDomain)]}
+                    dataComponent={<BackfillBoxes boxes={backfillBoxes} />}
+                  />
                   {highlights.length > 0 &&
                     highlights.map((item) => (
                       <VictoryLine
@@ -815,10 +926,18 @@ class GraphsContainer extends React.Component {
                           symbol="circle"
                           style={{
                             data: {
-                              fill: 'transparent',
+                              // Queued/running jobs: solid ring with a faint fill,
+                              // so they read as "coming" and not as a gap to backfill.
+                              fill: ({ datum }) =>
+                                datum.status === 'in_progress'
+                                  ? seriesColor
+                                  : 'transparent',
+                              fillOpacity: ({ datum }) =>
+                                datum.status === 'in_progress' ? 0.35 : 1,
                               stroke: seriesColor,
                               strokeWidth: 2,
-                              strokeDasharray: '2,2',
+                              strokeDasharray: ({ datum }) =>
+                                datum.status === 'in_progress' ? 'none' : '2,2',
                               opacity: 0.7,
                             },
                           }}
@@ -1082,6 +1201,14 @@ GraphsContainer.propTypes = {
   highlightAlerts: PropTypes.bool,
   highlightInitialDataPoints: PropTypes.bool,
   showMissingJobs: PropTypes.bool,
+  sharedBackfills: PropTypes.arrayOf(PropTypes.shape({})),
+  backfillBoxes: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+      x0: PropTypes.instanceOf(Date).isRequired,
+      x1: PropTypes.instanceOf(Date).isRequired,
+    }),
+  ),
   highlightedRevisions: PropTypes.oneOfType([
     PropTypes.string,
     PropTypes.arrayOf(PropTypes.string),
