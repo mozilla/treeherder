@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router';
 import {
@@ -18,8 +18,10 @@ import SimpleTooltip from '../../shared/SimpleTooltip';
 import Assignee from './Assignee';
 import TagsList from './TagsList';
 import AlertHeaderTitle from './AlertHeaderTitle';
-import { getStatus } from '../perf-helpers/helpers';
+import { getStatus, extractBugIds } from '../perf-helpers/helpers';
 import { bugResolutionMap } from '../perf-helpers/constants';
+import ConfirmCulpritModal from './ConfirmCulpritModal';
+import PushModel from '../../models/push';
 
 const AlertHeader = ({
   frameworks,
@@ -30,7 +32,15 @@ const AlertHeader = ({
   updateAssignee,
   changeRevision,
   updateViewState,
+  culpritBugId = null,
+  onConfirmCulprit = () => {},
 }) => {
+  const [candidateBugIds, setCandidateBugIds] = useState([]);
+  // true until the push lookup for the Confirm culprit button has finished
+  const [isFetchingBugs, setIsFetchingBugs] = useState(() =>
+    Boolean(user.isStaff && !alertSummary.bug_number),
+  );
+  const [showCulpritModal, setShowCulpritModal] = useState(false);
   const [inEditMode, setInEditMode] = useState(false);
   const [newRevisionTo, setnewRevisionTo] = useState(alertSummary.revision);
   const [newRevisionFrom, setnewRevisionFrom] = useState(
@@ -76,6 +86,55 @@ const AlertHeader = ({
       setInEditMode(false);
     }
   };
+  // the Confirm culprit button is only shown to staff, for summaries without a bug
+  const canConfirmCulprit = Boolean(user.isStaff && !alertSummary.bug_number);
+  useEffect(() => {
+    let cancelled = false;
+    setCandidateBugIds([]);
+    if (!canConfirmCulprit) {
+      setIsFetchingBugs(false);
+      return undefined;
+    }
+    setIsFetchingBugs(true);
+    (async () => {
+      const { data, failureStatus } = await PushModel.getList({
+        repo: alertSummary.repository,
+        revision: alertSummary.revision,
+      });
+      if (cancelled) return;
+      setIsFetchingBugs(false);
+      if (failureStatus || !data?.results?.length) return;
+      setCandidateBugIds(
+        extractBugIds(
+          data.results[0].revisions.map((commit) => commit.comments),
+        ),
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [alertSummary.repository, alertSummary.revision, canConfirmCulprit]);
+
+  const confirmCulprit = () => {
+    if (!candidateBugIds.length) {
+      updateViewState({
+        errorMessages: ['No bug found in the culprit push commit messages.'],
+      });
+    } else {
+      setShowCulpritModal(true);
+    }
+  };
+  const isRegression = alertSummary.alerts.some((alert) => alert.is_regression);
+  const handleCulpritSelected = (bugId) => {
+    setShowCulpritModal(false);
+    onConfirmCulprit(bugId, isRegression);
+  };
+  let culpritLabel = 'Confirm culprit';
+  if (culpritBugId) culpritLabel = `Culprit: Bug ${culpritBugId}`;
+  else if (candidateBugIds.length === 1)
+    culpritLabel = `Confirm culprit: Bug ${candidateBugIds[0]}`;
+  else if (candidateBugIds.length > 1)
+    culpritLabel = `Confirm culprit (${candidateBugIds.length} bugs)`;
   const cancelEditMode = () => {
     setInEditMode(false);
   };
@@ -202,6 +261,19 @@ const AlertHeader = ({
             )}
           </Col>
         )}
+        {canConfirmCulprit && (
+          <Col className="p-0" xs="auto">
+            <Button
+              variant="darker-secondary"
+              size="xs"
+              onClick={confirmCulprit}
+              disabled={isFetchingBugs}
+              title="Use the bug of the culprit push to file the regression bug"
+            >
+              {culpritLabel}
+            </Button>
+          </Col>
+        )}
         <Col className="p-0" xs="auto">
           <Assignee
             assigneeUsername={alertSummary.assignee_username}
@@ -210,6 +282,13 @@ const AlertHeader = ({
           />
         </Col>
       </Row>
+      <ConfirmCulpritModal
+        showModal={showCulpritModal}
+        toggle={() => setShowCulpritModal(false)}
+        bugIds={candidateBugIds}
+        isRegression={isRegression}
+        onConfirm={handleCulpritSelected}
+      />
       <Row className="px-0 py-2">
         <a
           className="p-0"
@@ -356,6 +435,8 @@ AlertHeader.propTypes = {
   repoModel: PropTypes.shape({}).isRequired,
   user: PropTypes.shape({}).isRequired,
   issueTrackers: PropTypes.arrayOf(PropTypes.shape({})),
+  culpritBugId: PropTypes.number,
+  onConfirmCulprit: PropTypes.func,
 };
 
 export default AlertHeader;

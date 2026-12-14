@@ -16,6 +16,18 @@ export default class FileBugModal extends React.Component {
     };
   }
 
+  componentDidUpdate(prevProps) {
+    const { showModal, initialValue } = this.props;
+    // prefill with the confirmed culprit bug whenever the modal is opened
+    if (showModal && !prevProps.showModal && initialValue) {
+      this.setState({
+        inputValue: String(initialValue),
+        invalidInput: false,
+        validated: false,
+      });
+    }
+  }
+
   validateInput = debounce(() => {
     const { inputValue } = this.state;
     const regex = /^[1-9]+[0-9]*$/;
@@ -148,8 +160,10 @@ FileBugModal.propTypes = {
   submitButtonText: PropTypes.string.isRequired,
   user: PropTypes.shape({}).isRequired,
   requireInput: PropTypes.bool,
+  initialValue: PropTypes.number,
 };
 
 FileBugModal.defaultProps = {
   requireInput: false,
+  initialValue: null,
 };
