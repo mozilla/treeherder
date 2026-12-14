@@ -23,6 +23,18 @@ ACTION_LOG_TEXT = f"""
 """
 PUSH_ACTION_LOG_TEXT = f"[task] Creating task with taskId {TEST_TASK} for {LABEL}\n"
 
+DECISION_2 = "DecisionTask2CCCCCCCCC"
+PUSH_ACTION_2 = "PushAction2DDDDDDDDDDD"
+TEST_TASK_2 = "TestTask2EEEEEEEEEEEEE"
+PUSH_ACTION_LOG_2 = "https://logs.example/push-action-2"
+INTERLEAVED_ACTION_LOG_TEXT = f"""
+[task] BACKFILL_STARTED: {{"label": "{LABEL}", "times": 1}}
+[task] BACKFILL_DATA: {{"decision_task_id": "{DECISION}"}}
+[task] BACKFILL_DATA: {{"decision_task_id": "{DECISION_2}"}}
+[task] Task seen here: http://172.18.0.1:80/tasks/{PUSH_ACTION}
+[task] Task seen here: http://172.18.0.1:80/tasks/{PUSH_ACTION_2}
+"""
+
 
 def _definition(target=TARGET, name="backfill"):
     return {"extra": {"action": {"name": name, "context": {"taskId": target}}}}
@@ -42,18 +54,26 @@ def test_parse_target_task_id():
 
 def test_parse_action_log():
     parsed = backfill_status.parse_action_log(
-        ACTION_LOG_TEXT
-        + "[task] BACKFILL_DATA: {not json}\n"
-        + '[task] BACKFILL_DATA: {"decision_task_id": "OtherDecisionFFFFFFFFF"}\n'
+        ACTION_LOG_TEXT + "[task] BACKFILL_DATA: {not json}\n"
     )
     assert parsed == {
         "label": LABEL,
-        "entries": [(DECISION, PUSH_ACTION), ("OtherDecisionFFFFFFFFF", None)],
+        "decision_task_ids": [DECISION],
+        "push_action_task_ids": [PUSH_ACTION],
     }
     assert backfill_status.parse_action_log("BACKFILL_STARTED: [1]") == {
         "label": None,
-        "entries": [],
+        "decision_task_ids": [],
+        "push_action_task_ids": [],
     }
+
+
+def test_parse_action_log_with_interleaved_pushes():
+    # The per-push tasks are created in parallel: the log lists the pushes
+    # first, then the created tasks (order of a production log).
+    parsed = backfill_status.parse_action_log(INTERLEAVED_ACTION_LOG_TEXT)
+    assert parsed["decision_task_ids"] == [DECISION, DECISION_2]
+    assert parsed["push_action_task_ids"] == [PUSH_ACTION, PUSH_ACTION_2]
 
 
 def test_parse_push_action_log():
@@ -126,7 +146,9 @@ def chain(hundred_job_blobs, create_jobs):
     decision job on an earlier push, finished per-push action job (with log)
     and the created test job (still unscheduled).
     """
-    target, action, decision, push_action, test = create_jobs(hundred_job_blobs[0:5])
+    target, action, decision, push_action, test, push_action_2, test_2 = create_jobs(
+        hundred_job_blobs[0:7]
+    )
     _set_task(target, TARGET)
     _set_task(action, ACTION)
     _set_task(decision, DECISION)
@@ -138,6 +160,8 @@ def chain(hundred_job_blobs, create_jobs):
     JobLog.objects.create(job=action, name="live_backing_log", url=ACTION_LOG)
     JobLog.objects.create(job=push_action, name="live_backing_log", url=PUSH_ACTION_LOG)
     return {
+        "push_action_2": push_action_2,
+        "test_2": test_2,
         "target": target,
         "action": action,
         "decision": decision,
@@ -208,7 +232,7 @@ def test_unreadable_log_keeps_the_chain_active_and_is_retried_later(
     responses[ACTION_LOG] = ACTION_LOG_TEXT
     from django.core.cache import cache
 
-    cache.delete(backfill_status._key("action-log", chain["action"].id))
+    cache.delete(backfill_status._key("action-log-v2", chain["action"].id))
     calls.clear()
     [backfill] = _status(test_repository)
     assert backfill["status"] == backfill_status.DONE
@@ -330,3 +354,25 @@ def test_recent_unscheduled_test_is_not_checked(test_repository, chain, taskclus
     [backfill] = _status(test_repository)
     assert backfill["status"] == backfill_status.ACTIVE
     assert not any(TEST_TASK in url for url in calls)
+
+
+def test_interleaved_log_follows_every_push(test_repository, chain, taskcluster):
+    # Two pushes: the first test completed, the second one still runs.
+    responses, _calls = taskcluster
+    responses[ACTION_LOG] = INTERLEAVED_ACTION_LOG_TEXT
+    responses[PUSH_ACTION_LOG_2] = f"Creating task with taskId {TEST_TASK_2} for {LABEL}\n"
+    _set_task(chain["push_action_2"], PUSH_ACTION_2)
+    _set_task(chain["test_2"], TEST_TASK_2)
+    _set_job(chain["push_action_2"], job_type="Action: Backfill task on a push.")
+    JobLog.objects.create(
+        job=chain["push_action_2"], name="live_backing_log", url=PUSH_ACTION_LOG_2
+    )
+    _set_job(chain["test"])
+    _set_job(chain["test_2"], state="running", result="unknown")
+
+    [backfill] = _status(test_repository)
+    assert backfill["status"] == backfill_status.ACTIVE
+
+    _set_job(chain["test_2"])
+    [backfill] = _status(test_repository)
+    assert backfill["status"] == backfill_status.DONE

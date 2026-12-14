@@ -5,9 +5,10 @@ Perfherder graphs view (red "backfilling..." boxes, shared by every sheriff).
 A backfill is a chain of Taskcluster tasks:
 
 1. the "Backfill" action task on the selected push. Its definition names the
-   backfilled task (extra.action.context.taskId) and its log lists, per earlier
-   push, the decision task (BACKFILL_DATA) and the per-push action task it
-   created ("Task seen here");
+   backfilled task (extra.action.context.taskId) and its log lists the decision
+   task of each earlier push (BACKFILL_DATA) and each per-push action task it
+   created ("Task seen here"). The per-push tasks are created in parallel, so
+   these lines interleave and are read as two separate lists;
 2. one "Backfill task on a push." action task per earlier push. Its log names
    the re-run test task ("Creating task with taskId ... for <label>") or says
    the push was skipped;
@@ -97,11 +98,13 @@ def parse_target_task_id(task_definition):
 
 def parse_action_log(text):
     """
-    From a "Backfill" action task log, return the backfilled label and the list
-    of (decision_task_id, per_push_action_task_id or None) entries.
+    From a "Backfill" action task log, return the backfilled label, the decision
+    task ids of the backfilled pushes and the per-push action task ids. The
+    two lists are not paired: the per-push tasks are created in parallel.
     """
     label = None
-    entries = []
+    decision_task_ids = []
+    push_action_task_ids = []
     for line in text.splitlines():
         if "BACKFILL_STARTED:" in line:
             match = BackfillTracker.RE_BACKFILL_STARTED.match(line)
@@ -119,13 +122,17 @@ def parse_action_log(text):
                 entry = None
             decision_task_id = entry.get("decision_task_id") if isinstance(entry, dict) else None
             if is_task_id(decision_task_id):
-                entries.append([decision_task_id, None])
+                decision_task_ids.append(decision_task_id)
         elif "Task seen here:" in line:
             match = BackfillTracker.RE_TASK_SEEN_HERE.search(line)
             task_id = match.group(1) if match else None
-            if entries and entries[-1][1] is None and is_task_id(task_id):
-                entries[-1][1] = task_id
-    return {"label": label, "entries": [tuple(entry) for entry in entries]}
+            if is_task_id(task_id):
+                push_action_task_ids.append(task_id)
+    return {
+        "label": label,
+        "decision_task_ids": decision_task_ids,
+        "push_action_task_ids": push_action_task_ids,
+    }
 
 
 def parse_push_action_log(text, label):
@@ -320,7 +327,8 @@ def _compute_once(repository, fetcher, now):
         )
         chain = {"target": definition["target"] if definition else None, "resolved": True}
         chain["label"] = None
-        chain["entries"] = []
+        chain["decision_ids"] = []
+        chain["push_action_ids"] = []
         for run in runs:
             if run["job__state"] != "completed":
                 continue
@@ -331,21 +339,20 @@ def _compute_once(repository, fetcher, now):
                     chain["resolved"] = False
                 continue
             parsed = fetcher.get(
-                _key("action-log", run["job_id"]),
+                _key("action-log-v2", run["job_id"]),
                 lambda url=url: _fetch_log(url, parse_action_log),
             )
             if parsed is None:
                 chain["resolved"] = False
                 continue
             chain["label"] = chain["label"] or parsed["label"]
-            chain["entries"].extend(parsed["entries"])
+            chain["decision_ids"].extend(parsed["decision_task_ids"])
+            chain["push_action_ids"].extend(parsed["push_action_task_ids"])
         chains[action_task_id] = (definition is not None, chain)
 
     # 2. Per-push action tasks and the decision tasks (for push times).
-    push_action_ids = {
-        entry[1] for _, chain in chains.values() for entry in chain["entries"] if entry[1]
-    }
-    decision_ids = {entry[0] for _, chain in chains.values() for entry in chain["entries"]}
+    push_action_ids = {tid for _, chain in chains.values() for tid in chain["push_action_ids"]}
+    decision_ids = {tid for _, chain in chains.values() for tid in chain["decision_ids"]}
     push_action_runs = _runs_by_task(repository, push_action_ids)
     decision_pushes = {
         task_id: runs[-1]["job__push_id"]
@@ -362,9 +369,7 @@ def _compute_once(repository, fetcher, now):
     test_task_ids = {}
     unresolved_push_actions = set()
     for _, chain in chains.values():
-        for _, push_action_id in chain["entries"]:
-            if not push_action_id:
-                continue
+        for push_action_id in chain["push_action_ids"]:
             runs = push_action_runs.get(push_action_id)
             if not _is_finished(runs, now):
                 unresolved_push_actions.add(push_action_id)
@@ -437,12 +442,12 @@ def _compute_once(repository, fetcher, now):
             continue  # target not known yet: nothing to place on a graph
         target = targets[0]
         finished = _is_finished(actions[action_task_id], now) and chain["resolved"]
-        backfilled_push_ids = []
-        for decision_id, push_action_id in chain["entries"]:
-            if decision_id in decision_pushes:
-                backfilled_push_ids.append(decision_pushes[decision_id])
-            if not push_action_id:
-                continue
+        backfilled_push_ids = [
+            decision_pushes[decision_id]
+            for decision_id in chain["decision_ids"]
+            if decision_id in decision_pushes
+        ]
+        for push_action_id in chain["push_action_ids"]:
             if push_action_id in unresolved_push_actions:
                 finished = False
             test_task_id = test_task_ids.get(push_action_id)
