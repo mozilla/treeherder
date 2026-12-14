@@ -372,6 +372,43 @@ describe('useJobDetails', () => {
       expect(getData).not.toHaveBeenCalled();
     });
 
+    it('serves a finished job that has no perf data from the cache', async () => {
+      // The real model, on what the API answers for such a job: a 400.
+      const RealPerfSeriesModel = jest.requireActual(
+        '../../../../ui/models/perfSeries',
+      ).default;
+      PerfSeriesModel.getJobData.mockImplementation((...args) =>
+        RealPerfSeriesModel.getJobData(...args),
+      );
+      const artifacts = [{ name: 'public/summary.jsonl', contentLength: 10 }];
+      getData.mockImplementation(url =>
+        Promise.resolve(
+          url.includes('/performance/job-data/')
+            ? {
+                failureStatus: 400,
+                data:
+                  'The action resulted in a bad request. ' +
+                  'message: No data found for job_id=1',
+              }
+            : { failureStatus: null, data: { artifacts } },
+        ),
+      );
+      const jobA = makeJob();
+      const { result, rerender, loadingRenders } = await openThenLeave(jobA);
+      jest.clearAllMocks();
+
+      await act(async () => {
+        rerender(propsFor({ ...jobA }));
+      });
+      await waitPastDebounce();
+
+      expect(loadingRenders).toEqual([]);
+      expect(result.current.jobDetails).toHaveLength(1);
+      expect(result.current.perfJobDetail).toEqual([]);
+      expect(JobModel.get).not.toHaveBeenCalled();
+      expect(getData).not.toHaveBeenCalled();
+    });
+
     it('loads a job that is still running every time', async () => {
       const jobA = makeJob({ state: 'running', result: 'unknown' });
       await expectLoadedAgain(await openThenLeave(jobA), jobA);
