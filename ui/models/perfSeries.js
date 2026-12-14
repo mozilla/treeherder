@@ -119,12 +119,20 @@ export default class PerfSeriesModel {
     )}?${queryString.stringify(params)}`;
     const response = await getData(url);
 
+    // A job without perf data is a loaded, empty result. The API answers 400
+    // for it, which must not be reported as a failed load: the job details
+    // panel keeps a job out of its cache while part of it failed to load.
+    if (
+      response?.failureStatus === 400 ||
+      (!response?.failureStatus && response?.data?.data?.length === 0)
+    ) {
+      return { failureStatus: false, data: { data: [] } };
+    }
     if (
       !response ||
       response.failureStatus ||
       !response.data ||
-      !Array.isArray(response?.data?.data) ||
-      response.data.data.length === 0
+      !Array.isArray(response?.data?.data)
     ) {
       return { failureStatus: true, data: ['No data for this job'] };
     }
