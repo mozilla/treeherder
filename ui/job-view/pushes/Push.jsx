@@ -40,10 +40,13 @@ import {
   getTaskRunStr,
 } from '../../helpers/job';
 import useIsMobile from '../../hooks/useIsMobile';
+import { parsePushIds, togglePushId } from '../../helpers/heatmap';
+import { updateUrlSearch } from '../../helpers/router';
 
 import FuzzyJobFinder from './FuzzyJobFinder';
 import PushHeader from './PushHeader';
 import PushJobs from './PushJobs';
+import PushHeatmap from './PushHeatmap';
 import PushCountsDetails from './PushCountsDetails';
 
 const watchCycleStates = ['none', 'push', 'job', 'none'];
@@ -126,6 +129,9 @@ function Push({
   const [jobCounts, setJobCounts] = useState(defaultJobCount);
   const [pushGroupState, setPushGroupState] = useState('collapsed');
   const [collapsed, setCollapsed] = useState(collapsedPushes.includes(push.id));
+  const [heatmapVisible, setHeatmapVisible] = useState(() =>
+    parsePushIds(getUrlParam('heatmapPushes')).has(String(push.id)),
+  );
   const [filteredTryPush, setFilteredTryPush] = useState(false);
   const [fuzzyJobList, setFuzzyJobList] = useState([]);
   const [filteredFuzzyList, setFilteredFuzzyList] = useState([]);
@@ -324,6 +330,9 @@ function Push({
       setManifestsByTask({});
     }
     setCollapsed(collapsedPushesParam.includes(push.id));
+    setHeatmapVisible(
+      parsePushIds(allParams.get('heatmapPushes')).has(String(push.id)),
+    );
   }, [push.id, fetchTestManifests]);
 
   const handleApplyNewJobs = useCallback(
@@ -383,6 +392,28 @@ function Push({
       return newCollapsed;
     });
   }, [push.id]);
+
+  const setHeatmapParam = useCallback(
+    (params, on) => {
+      const value = togglePushId(params.get('heatmapPushes'), push.id, on);
+
+      if (value) {
+        params.set('heatmapPushes', value);
+      } else {
+        params.delete('heatmapPushes');
+      }
+    },
+    [push.id],
+  );
+
+  const toggleHeatmap = useCallback(() => {
+    const params = getAllUrlParams();
+    const on = !parsePushIds(params.get('heatmapPushes')).has(String(push.id));
+
+    setHeatmapParam(params, on);
+    setHeatmapVisible(on);
+    updateUrlSearch(params.toString());
+  }, [push.id, setHeatmapParam]);
 
   const expandAllPushGroups = useCallback((callback) => {
     // This sets the group state once, then unsets it in the callback.  This
@@ -626,6 +657,22 @@ function Push({
       ? `View aggregated failures from ${failedMochitestXpcshellCount} failed mochitest/xpcshell test jobs`
       : '';
 
+  const jobsArea = heatmapVisible ? (
+    <PushHeatmap platforms={platforms} filterModel={filterModel} />
+  ) : (
+    <PushJobs
+      push={push}
+      platforms={platforms}
+      repoName={currentRepo.name}
+      filterModel={filterModel}
+      pushGroupState={pushGroupState}
+      toggleSelectedRunnableJob={toggleSelectedRunnableJob}
+      runnableVisible={runnableVisible}
+      duplicateJobsVisible={duplicateJobsVisible}
+      groupCountsExpanded={groupCountsExpanded}
+    />
+  );
+
   return (
     <div className="push" data-testid={`push-${push.id}`} ref={containerRef}>
       <FuzzyJobFinder
@@ -663,6 +710,8 @@ function Push({
         decisionTaskMap={decisionTaskMap}
         groupCountsExpanded={groupCountsExpanded}
         togglePushCollapsed={togglePushCollapsed}
+        heatmapVisible={heatmapVisible}
+        toggleHeatmap={toggleHeatmap}
       />
       <div className="push-body-divider" />
       {!collapsed ? (
@@ -692,32 +741,12 @@ function Push({
                 </RevisionList>
               </Col>
               <Col xs={isMobile ? 12 : 7} className="job-list job-list-pad">
-                <PushJobs
-                  push={push}
-                  platforms={platforms}
-                  repoName={currentRepo.name}
-                  filterModel={filterModel}
-                  pushGroupState={pushGroupState}
-                  toggleSelectedRunnableJob={toggleSelectedRunnableJob}
-                  runnableVisible={runnableVisible}
-                  duplicateJobsVisible={duplicateJobsVisible}
-                  groupCountsExpanded={groupCountsExpanded}
-                />
+                {jobsArea}
               </Col>
             </>
           ) : (
             <Col xs={12} className="job-list job-list-pad">
-              <PushJobs
-                push={push}
-                platforms={platforms}
-                repoName={currentRepo.name}
-                filterModel={filterModel}
-                pushGroupState={pushGroupState}
-                toggleSelectedRunnableJob={toggleSelectedRunnableJob}
-                runnableVisible={runnableVisible}
-                duplicateJobsVisible={duplicateJobsVisible}
-                groupCountsExpanded={groupCountsExpanded}
-              />
+              {jobsArea}
             </Col>
           )}
         </Row>

@@ -97,6 +97,44 @@ export const getIntermittentJobTypeNames = (groupJobs, confirmGroup) => {
   return intermittentJobTypeNames;
 };
 
+export const getPlatformIntermittents = (groups) => {
+  const intermittentNames = new Set();
+  const cfGroups = {};
+
+  for (const g of groups) {
+    // group.mapKey == pushID groupSymbol Tier platform buildtype
+    // find matching group.mapKey
+    if (g.symbol.endsWith('-cf')) {
+      let foundTier = false;
+      let gname = '';
+      for (let tier = 1; tier <= 3; tier++) {
+        gname = g.mapKey.replace('-cf3', tier);
+        for (const t of groups) {
+          if (t.mapKey === gname) foundTier = true;
+        }
+        if (foundTier) break;
+      }
+
+      if (foundTier) {
+        cfGroups[gname] = g;
+      }
+    }
+
+    const { jobs } = g;
+    const confirmGroup =
+      cfGroups[jobs.mapKey] === undefined ? {} : cfGroups[jobs.mapKey];
+    const intermittentTypes = getIntermittentJobTypeNames(jobs, confirmGroup);
+    intermittentTypes.forEach((intermittentType) =>
+      intermittentNames.add(intermittentType),
+    );
+  }
+
+  return {
+    intermittentJobTypeNames: intermittentNames,
+    confirmGroups: cfGroups,
+  };
+};
+
 export default function JobsAndGroups({
   groups,
   filterPlatformCb,
@@ -107,43 +145,10 @@ export default function JobsAndGroups({
   runnableVisible,
   toggleSelectedRunnableJob,
 }) {
-  const { intermittentJobTypeNames, confirmGroups } = useMemo(() => {
-    const intermittentNames = new Set();
-    const cfGroups = {};
-
-    for (const g of groups) {
-      // group.mapKey == pushID groupSymbol Tier platform buildtype
-      // find matching group.mapKey
-      if (g.symbol.endsWith('-cf')) {
-        let foundTier = false;
-        let gname = '';
-        for (let tier = 1; tier <= 3; tier++) {
-          gname = g.mapKey.replace('-cf3', tier);
-          for (const t of groups) {
-            if (t.mapKey === gname) foundTier = true;
-          }
-          if (foundTier) break;
-        }
-
-        if (foundTier) {
-          cfGroups[gname] = g;
-        }
-      }
-
-      const { jobs } = g;
-      const confirmGroup =
-        cfGroups[jobs.mapKey] === undefined ? {} : cfGroups[jobs.mapKey];
-      const intermittentTypes = getIntermittentJobTypeNames(jobs, confirmGroup);
-      intermittentTypes.forEach((intermittentType) =>
-        intermittentNames.add(intermittentType),
-      );
-    }
-
-    return {
-      intermittentJobTypeNames: intermittentNames,
-      confirmGroups: cfGroups,
-    };
-  }, [groups]);
+  const { intermittentJobTypeNames, confirmGroups } = useMemo(
+    () => getPlatformIntermittents(groups),
+    [groups],
+  );
 
   const isIntermittent = (job) => {
     if (job.result !== 'testfailed') {
