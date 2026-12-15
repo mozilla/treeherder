@@ -14,7 +14,7 @@ pytest-testmon==2.3.1
 pytest-watch==4.2.0
 
 # for parallel test execution (pytest -n)
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 
 # Required by django-extension's runserver_plus command.
 pytest-django==4.14.0
