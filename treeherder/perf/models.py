@@ -627,6 +627,48 @@ class PerformanceAlertSummaryTesting(PerformanceAlertSummaryBase):
         unique_together = ("repository", "framework", "prev_push", "push")
 
 
+class CulpritAnalysis(models.Model):
+    """
+    Tracks a hackbot perf-confirm-culprit run for one alert summary.
+
+    One analysis per alert summary. The result JSONField mirrors
+    PerfConfirmCulpritResult from the bugbot agent.
+    """
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+    STATUS_CHOICES = [
+        (PENDING, "Pending"),
+        (RUNNING, "Running"),
+        (COMPLETED, "Completed"),
+        (FAILED, "Failed"),
+    ]
+
+    alert_summary = models.OneToOneField(
+        PerformanceAlertSummary,
+        on_delete=models.CASCADE,
+        related_name="culprit_analysis",
+    )
+    hackbot_run_id = models.UUIDField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=PENDING)
+    result = models.JSONField(null=True, blank=True)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    requested_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="culprit_analyses",
+    )
+    error_message = models.TextField(null=True, blank=True)
+
+    class Meta:
+        db_table = "performance_culprit_analysis"
+
+
 class PerformanceAlertBase(models.Model):
     """
     A single performance alert
