@@ -56,7 +56,6 @@ function PushList({
   const pushList = usePushesStore((state) => state.pushList);
   const loadingPushes = usePushesStore((state) => state.loadingPushes);
   const jobsLoaded = usePushesStore((state) => state.jobsLoaded);
-  const jobMap = usePushesStore((state) => state.jobMap);
   const allUnclassifiedFailureCount = usePushesStore(
     (state) => state.allUnclassifiedFailureCount,
   );
@@ -150,10 +149,10 @@ function PushList({
   useEffect(() => {
     if (jobsLoaded && jobsLoaded !== prevJobsLoaded.current) {
       // Jobs just finished loading - sync selection from URL
-      syncSelectionFromUrl(jobMap, notify);
+      syncSelectionFromUrl(usePushesStore.getState().jobMap, notify);
     }
     prevJobsLoaded.current = jobsLoaded;
-  }, [jobsLoaded, syncSelectionFromUrl, notify, jobMap]);
+  }, [jobsLoaded]);
 
   // URL-FIRST: Sync selection from URL whenever URL changes
   // This is the SINGLE place where selection state is updated from URL.
@@ -167,19 +166,12 @@ function PushList({
       // Sync job selection from URL
       // This handles: user clicks, keyboard navigation, browser back/forward
       if (jobsLoaded) {
-        syncSelectionFromUrl(jobMap, notify);
+        syncSelectionFromUrl(usePushesStore.getState().jobMap, notify);
       }
 
       prevRouterSearch.current = location.search;
     }
-  }, [
-    location.search,
-    handleUrlChanges,
-    jobsLoaded,
-    syncSelectionFromUrl,
-    jobMap,
-    notify,
-  ]);
+  }, [location.search, handleUrlChanges, jobsLoaded]);
 
   if (!revision) {
     setWindowTitle();

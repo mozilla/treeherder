@@ -48,14 +48,13 @@ export default class JobModel {
       if (jobPropertyNames) {
         // the results came as list of fields
         // we need to convert them to objects
-        itemList = results.map((elem) =>
-          addAggregateFields(
-            jobPropertyNames.reduce(
-              (prev, prop, i) => ({ ...prev, [prop]: elem[i] }),
-              {},
-            ),
-          ),
-        );
+        itemList = results.map((elem) => {
+          const job = {};
+          for (let i = 0; i < jobPropertyNames.length; i++) {
+            job[jobPropertyNames[i]] = elem[i];
+          }
+          return addAggregateFields(job);
+        });
       } else {
         itemList = results.map((jobObj) => addAggregateFields(jobObj));
       }

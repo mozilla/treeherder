@@ -138,27 +138,29 @@ const addPushes = (data, pushList, jobMap, setFromchange, oldBugSummaryMap) => {
 
 const doUpdateJobMap = (jobList, jobMap, decisionTaskMap, pushList) => {
   if (jobList.length) {
+    const newJobMap = { ...jobMap, ...keyBy(jobList, 'id') };
+    const decisionTasks = jobList
+      .filter(
+        (job) =>
+          job.job_type_name.includes('Decision Task') &&
+          job.result === 'success' &&
+          job.job_type_symbol === 'D',
+      )
+      .map((job) => ({
+        push_id: job.push_id,
+        id: job.task_id,
+        run: job.retry_id,
+      }));
+
     return {
-      jobMap: { ...jobMap, ...keyBy(jobList, 'id') },
-      decisionTaskMap: {
-        ...decisionTaskMap,
-        ...keyBy(
-          jobList
-            .filter(
-              (job) =>
-                job.job_type_name.includes('Decision Task') &&
-                job.result === 'success' &&
-                job.job_type_symbol === 'D',
-            )
-            .map((job) => ({
-              push_id: job.push_id,
-              id: job.task_id,
-              run: job.retry_id,
-            })),
-          'push_id',
-        ),
-      },
+      jobMap: newJobMap,
+      // Keep the same object when there are no new decision tasks, so the
+      // components subscribed to it don't re-render for every job update.
+      decisionTaskMap: decisionTasks.length
+        ? { ...decisionTaskMap, ...keyBy(decisionTasks, 'push_id') }
+        : decisionTaskMap,
       jobsLoaded: pushList.every((push) => push.jobsLoaded),
+      ...doRecalculateUnclassifiedCounts(newJobMap),
     };
   }
   return {};
@@ -274,6 +276,7 @@ export const usePushesStore = create(
 
         const pushIds = pushList.map((push) => push.id);
         const lastModified = getLastModifiedJobTime(jobMap);
+        const { updateJobMap } = get();
 
         const resp = await JobModel.getList(
           {
@@ -286,18 +289,22 @@ export const usePushesStore = create(
 
         if (!errors.length) {
           const { data } = resp;
-          const jobs = data.reduce((acc, job) => {
-            const pushJobs = acc[job.push_id]
-              ? [...acc[job.push_id], job]
-              : [job];
-            return { ...acc, [job.push_id]: pushJobs };
-          }, {});
+          const jobs = {};
+          for (const job of data) {
+            if (!jobs[job.push_id]) {
+              jobs[job.push_id] = [];
+            }
+            jobs[job.push_id].push(job);
+          }
 
           const selectedTaskRun = getUrlParam('selectedTaskRun');
           const updatedSelectedJob = selectedTaskRun
             ? data.find((job) => getTaskRunStr(job) === selectedTaskRun)
             : null;
 
+          // Update the store once for all the pushes, rather than having
+          // each push copy and rescan the whole jobMap for its own jobs.
+          updateJobMap(data);
           window.dispatchEvent(
             new CustomEvent(thEvents.applyNewJobs, {
               detail: { jobs },

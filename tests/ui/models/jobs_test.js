@@ -42,6 +42,50 @@ describe('pagination', () => {
   });
 });
 
+describe('job_property_names responses', () => {
+  afterEach(() => {
+    fetchMock.reset();
+  });
+
+  test('should convert rows of values to job objects', async () => {
+    fetchMock.mock(getApiUrl('/jobs/?push_id=7'), {
+      job_property_names: [
+        'id',
+        'job_type_name',
+        'job_type_symbol',
+        'job_group_name',
+        'platform',
+        'platform_option',
+        'state',
+        'result',
+      ],
+      results: [
+        [1, 'test-linux/opt-mochitest-1', 'M1', 'Mochitests', 'linux64', 'opt', 'completed', 'success'],
+        [2, 'build-linux/debug', 'B', 'unknown', 'linux64', 'debug', 'running', 'unknown'],
+      ],
+    });
+
+    const { data, failureStatus } = await JobModel.getList({ push_id: 7 });
+
+    expect(failureStatus).toBeNull();
+    expect(data).toHaveLength(2);
+    expect(data[0]).toMatchObject({
+      id: 1,
+      job_type_name: 'test-linux/opt-mochitest-1',
+      job_type_symbol: 'M1',
+      platform_option: 'opt',
+      result: 'success',
+      resultStatus: 'success',
+    });
+    expect(data[1]).toMatchObject({
+      id: 2,
+      job_group_name: 'unknown',
+      state: 'running',
+      resultStatus: 'running',
+    });
+  });
+});
+
 describe('Taskcluster actions', () => {
   afterEach(() => {
     fetchMock.reset();
