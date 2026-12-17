@@ -246,6 +246,7 @@ export const getPerfCompareBaseURL = function getOldCompareWithBaseViewURL(
   newProject,
   newRevision,
   framework,
+  alertSummaryId = null,
 ) {
   const params = {
     baseRev: originalRevision,
@@ -254,6 +255,9 @@ export const getPerfCompareBaseURL = function getOldCompareWithBaseViewURL(
     newRepo: newProject,
     framework,
   };
+  if (alertSummaryId !== null && alertSummaryId !== undefined) {
+    params.alertSummaryId = alertSummaryId;
+  }
   return `https://perf.compare/compare-results${createQueryParams(
     params,
   )}&sort=delta|desc`;
