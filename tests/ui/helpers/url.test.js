@@ -1,7 +1,24 @@
 import {
   getPerfAnalysisUrl,
+  getPerfCompareBaseURL,
   isResourceUsageProfile,
 } from '../../../ui/helpers/url';
+
+describe('getPerfCompareBaseURL', () => {
+  const args = ['autoland', 'base123', 'autoland', 'new456', 13];
+
+  test('links to the comparison without an alert summary id by default', () => {
+    expect(getPerfCompareBaseURL(...args)).toBe(
+      'https://perf.compare/compare-results?baseRev=base123&baseRepo=autoland&newRev=new456&newRepo=autoland&framework=13&sort=delta|desc',
+    );
+  });
+
+  test('adds the alert summary id when given', () => {
+    expect(getPerfCompareBaseURL(...args, 47491)).toBe(
+      'https://perf.compare/compare-results?baseRev=base123&baseRepo=autoland&newRev=new456&newRepo=autoland&framework=13&alertSummaryId=47491&sort=delta|desc',
+    );
+  });
+});
 
 describe('resource usage profiles', () => {
   test.each([

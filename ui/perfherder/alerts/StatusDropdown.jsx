@@ -144,6 +144,7 @@ export default class StatusDropdown extends React.Component {
       alertSummary.repository,
       alertSummary.revision,
       alertSummary.framework,
+      alertSummary.id,
     );
 
     const result = await this.getBugTemplate(
@@ -331,6 +332,7 @@ export default class StatusDropdown extends React.Component {
       alertSummary.repository,
       alertSummary.revision,
       alertSummary.framework,
+      alertSummary.id,
     );
 
     const { browsertimeAlertsExtraData } = this.state;
