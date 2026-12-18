@@ -326,3 +326,231 @@ fieldset[disabled] .btn-push:hover {
 .get-next .btn {
   font-size: 12px;
 }
+
+/* Per-push heatmap (platform x job group) */
+
+.heatmap-btn.active {
+  background-color: #354048;
+  color: white;
+}
+
+.push-heatmap {
+  padding: 4px 0 12px;
+}
+
+.heatmap-scroll {
+  overflow-x: auto;
+}
+
+.heatmap-table {
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 12px;
+}
+
+.heatmap-table th[scope='col'] {
+  min-width: 40px;
+  max-width: 76px;
+  text-align: center;
+  font-weight: 700;
+  color: #495057;
+}
+
+.heatmap-platform {
+  max-width: 210px;
+  padding-right: 6px;
+  font-weight: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heatmap-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+button.heatmap-cell {
+  cursor: pointer;
+}
+
+.heatmap-cell-empty {
+  background-color: #fff;
+  border-color: #eceef0;
+}
+
+.heatmap-cell-unclassified {
+  background-color: #c92a2a;
+  color: #fff;
+}
+
+.heatmap-also-classified {
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* End the text right before the corner dots, however wide the cell is */
+.heatmap-beside-dots-1 {
+  margin-left: auto;
+  margin-right: 13px;
+}
+
+.heatmap-beside-dots-2 {
+  margin-left: auto;
+  margin-right: 23px;
+}
+
+.heatmap-cell-classified {
+  background-color: #fff;
+  border: 1.5px solid #d39a69;
+  color: #b45303;
+}
+
+.heatmap-cell-running {
+  background-color: #eceff1;
+  color: #495057;
+  font-weight: 600;
+}
+
+.heatmap-cell-passed {
+  background-color: #e3f1e8;
+  color: #1f6b35;
+}
+
+.heatmap-cell-dot-only {
+  background-color: #eceff1;
+}
+
+.heatmap-cell.selected {
+  z-index: 1;
+  box-shadow:
+    0 0 0 1px #fff,
+    0 0 0 4px #354048;
+}
+
+.heatmap-row-selected .heatmap-platform {
+  font-weight: 700;
+}
+
+.heatmap-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.heatmap-dot + .heatmap-dot {
+  right: 13px;
+}
+
+.heatmap-dot-canceled {
+  background-color: #cf2b9f;
+}
+
+.heatmap-dot-exception {
+  background-color: #9a7da6;
+}
+
+.heatmap-fold {
+  margin-top: 4px;
+  border: 1px dashed #ced4da;
+  background-color: #fff;
+  color: #495057;
+}
+
+/* Takes the width of the table, so many chips wrap instead of widening it */
+.heatmap-detail {
+  width: 0;
+  min-width: 100%;
+  margin: 4px 0 8px;
+  padding: 10px 12px;
+  border: 2px solid #354048;
+  border-radius: 6px;
+}
+
+.heatmap-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.heatmap-detail-title {
+  font-weight: 600;
+}
+
+.heatmap-detail-summary {
+  margin-left: auto;
+  font-weight: 700;
+  color: #b45303;
+}
+
+.heatmap-detail-summary.has-unclassified {
+  color: #c92a2a;
+}
+
+.heatmap-detail-close {
+  padding: 0 4px;
+  color: #495057;
+}
+
+.heatmap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.heatmap-chip {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #d39a69;
+  background-color: transparent;
+  color: #b45303;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* In the top right corner as in a cell, but taking up room next to the text */
+.heatmap-chip .heatmap-dot {
+  position: static;
+  display: inline-block;
+  margin: 1px -5px 0 4px;
+  vertical-align: top;
+}
+
+/* A little larger than on a job button, to stand out on a filled chip */
+.heatmap-chip .intermittent-icon {
+  font-size: 0.75em;
+}
+
+.heatmap-chip:hover {
+  filter: brightness(0.95);
+}
+
+.heatmap-chip.selected {
+  outline: 2px solid #354048;
+  outline-offset: 1px;
+}
+
+.heatmap-chip-unclassified {
+  border-color: #f7c194;
+  background-color: #f7c194;
+  color: #743603;
+}

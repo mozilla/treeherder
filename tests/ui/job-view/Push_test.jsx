@@ -1,6 +1,13 @@
 
 import fetchMock from 'fetch-mock';
-import { render, cleanup, waitFor } from '@testing-library/react';
+import {
+  render,
+  cleanup,
+  waitFor,
+  screen,
+  fireEvent,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { gzip } from 'pako';
 
 import { getProjectUrl, replaceLocation } from '../../../ui/helpers/location';
@@ -189,5 +196,26 @@ describe('Push', () => {
       'devtools/client/styleeditor/test/browser.ini',
       'devtools/client/webconsole/test/node/fixtures/stubs/stubs.ini',
     ]);
+  });
+
+  test('the Heatmap button swaps the job list for the heatmap', async () => {
+    render(<MemoryRouter>{testPush(new FilterModel())}</MemoryRouter>);
+    await waitFor(() => {
+      expect(screen.getByText('Jit8')).toBeInTheDocument();
+    });
+    const heatmapParam = () =>
+      new URLSearchParams(window.location.search).get('heatmapPushes');
+    const button = screen.getByRole('button', { name: 'Heatmap' });
+
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('push-heatmap')).toBeInTheDocument();
+    expect(screen.queryByText('Jit8')).not.toBeInTheDocument();
+    expect(heatmapParam()).toBe(String(push.id));
+
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findByText('Jit8')).toBeInTheDocument();
+    expect(heatmapParam()).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import {
   faChartLine,
   faCodeBranch,
   faExternalLinkAlt,
+  faTableCells,
   faThumbtack,
   faTimesCircle,
 } from '@fortawesome/free-solid-svg-icons';
@@ -69,6 +70,8 @@ function PushHeader({
   watchState = 'none',
   currentRepo,
   togglePushCollapsed,
+  heatmapVisible = false,
+  toggleHeatmap = () => {},
 }) {
   const pushDateStr = useMemo(() => toDateStr(pushTimestamp), [pushTimestamp]);
 
@@ -268,6 +271,19 @@ function PushHeader({
 
           <button
             type="button"
+            className={`btn btn-sm btn-push heatmap-btn${
+              heatmapVisible ? ' active' : ''
+            }`}
+            title={`${heatmapVisible ? 'Hide' : 'Show'} the heatmap for this push`}
+            aria-pressed={heatmapVisible}
+            onClick={toggleHeatmap}
+            disabled={collapsed}
+          >
+            <FontAwesomeIcon icon={faTableCells} className="me-1" />
+            Heatmap
+          </button>
+          <button
+            type="button"
             className="btn btn-sm btn-push pin-all-jobs-btn"
             title="Pin all available jobs in this push"
             aria-label="Pin all available jobs in this push"
@@ -330,6 +346,8 @@ PushHeader.propTypes = {
   watchState: PropTypes.string,
   pushHealthStatusCallback: PropTypes.func,
   currentRepo: PropTypes.shape({}).isRequired,
+  heatmapVisible: PropTypes.bool,
+  toggleHeatmap: PropTypes.func,
 };
 
 export default memo(PushHeader);
