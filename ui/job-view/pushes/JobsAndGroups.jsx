@@ -110,30 +110,30 @@ export default function JobsAndGroups({
   const { intermittentJobTypeNames, confirmGroups } = useMemo(() => {
     const intermittentNames = new Set();
     const cfGroups = {};
+    const mapKeys = new Set(groups.map((g) => g.mapKey));
 
+    // Map each group to its confirm-failure group first: a "-cf" group sorts
+    // after the group it confirms, so it must be found before that group's
+    // jobs are checked.
     for (const g of groups) {
       // group.mapKey == pushID groupSymbol Tier platform buildtype
-      // find matching group.mapKey
+      // e.g. a "M-cf" tier 3 group confirms the "M" group of tier 1, 2 or 3.
       if (g.symbol.endsWith('-cf')) {
-        let foundTier = false;
-        let gname = '';
         for (let tier = 1; tier <= 3; tier++) {
-          gname = g.mapKey.replace('-cf3', tier);
-          for (const t of groups) {
-            if (t.mapKey === gname) foundTier = true;
+          const gname = g.mapKey.replace('-cf3', tier);
+          if (gname !== g.mapKey && mapKeys.has(gname)) {
+            cfGroups[gname] = g;
+            break;
           }
-          if (foundTier) break;
-        }
-
-        if (foundTier) {
-          cfGroups[gname] = g;
         }
       }
+    }
 
-      const { jobs } = g;
-      const confirmGroup =
-        cfGroups[jobs.mapKey] === undefined ? {} : cfGroups[jobs.mapKey];
-      const intermittentTypes = getIntermittentJobTypeNames(jobs, confirmGroup);
+    for (const g of groups) {
+      const intermittentTypes = getIntermittentJobTypeNames(
+        g.jobs,
+        cfGroups[g.mapKey],
+      );
       intermittentTypes.forEach((intermittentType) =>
         intermittentNames.add(intermittentType),
       );

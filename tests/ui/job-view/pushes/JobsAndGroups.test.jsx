@@ -20,10 +20,11 @@ jest.mock('../../../../ui/job-view/pushes/JobButton', () => {
 });
 
 jest.mock('../../../../ui/job-view/pushes/JobGroup', () => {
-  const MockJobGroup = ({ group, confirmGroup }) => (
+  const MockJobGroup = ({ group, confirmGroup, intermittentJobTypeNames }) => (
     <div
       data-testid={`job-group-${group.mapKey}`}
       data-confirm-group={!!Object.keys(confirmGroup).length}
+      data-intermittent-names={[...intermittentJobTypeNames].sort().join(',')}
     >
       Job Group: {group.symbol}
     </div>
@@ -214,6 +215,76 @@ describe('JobsAndGroups', () => {
     expect(
       screen.getByTestId('job-group-push1 G1 2 linux debug2'),
     ).toHaveAttribute('data-confirm-group', 'true');
+  });
+
+  describe('confirm-failure groups', () => {
+    const baseGroup = {
+      mapKey: '123M1linux64opt',
+      symbol: 'M',
+      tier: 1,
+      visible: true,
+      jobs: [
+        {
+          id: 1,
+          job_type_name: 'test-mochitest-1',
+          result: 'testfailed',
+        },
+      ],
+    };
+    const confirmGroup = (result) => ({
+      mapKey: '123M-cf3linux64opt',
+      symbol: 'M-cf',
+      tier: 3,
+      visible: true,
+      jobs: [
+        {
+          id: 2,
+          job_type_name: 'test-mochitest-1-cf',
+          result,
+        },
+      ],
+    });
+
+    it('marks a failure as intermittent when its confirm job passed', () => {
+      renderInTable(
+        <JobsAndGroups
+          {...defaultProps}
+          groups={[baseGroup, confirmGroup('success')]}
+        />,
+      );
+
+      expect(screen.getByTestId('job-group-123M1linux64opt')).toHaveAttribute(
+        'data-intermittent-names',
+        'test-mochitest-1',
+      );
+    });
+
+    it('does not mark a failure as intermittent when its confirm job failed', () => {
+      renderInTable(
+        <JobsAndGroups
+          {...defaultProps}
+          groups={[baseGroup, confirmGroup('testfailed')]}
+        />,
+      );
+
+      expect(screen.getByTestId('job-group-123M1linux64opt')).toHaveAttribute(
+        'data-intermittent-names',
+        '',
+      );
+    });
+
+    it('does not treat a confirm group with no base group as its own confirm group', () => {
+      renderInTable(
+        <JobsAndGroups
+          {...defaultProps}
+          groups={[{ ...confirmGroup('success'), mapKey: '123M-cf2linux64opt', tier: 2 }]}
+        />,
+      );
+
+      expect(
+        screen.getByTestId('job-group-123M-cf2linux64opt'),
+      ).toHaveAttribute('data-confirm-group', 'false');
+    });
   });
 
   describe('getIntermittentJobTypeNames', () => {
