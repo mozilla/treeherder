@@ -317,7 +317,9 @@ const loadPanel = async ({
       logViewerUrl,
       logViewerFullUrl: `${window.location.origin}${logViewerUrl}`,
       perfJobDetail,
-      jobRevision: push ? push.revision : null,
+      // A job resolved from the URL before its push has loaded carries its
+      // revision itself (the jobs list API returns push_revision).
+      jobRevision: push ? push.revision : selectedJob.push_revision || null,
       logParseStatus: jobLogUrls[0]?.parse_status || 'unavailable',
       classifications: classificationsResult.classifications,
       testGroups: taskData.testGroups,
