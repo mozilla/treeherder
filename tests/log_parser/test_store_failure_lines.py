@@ -9,7 +9,9 @@ from requests.exceptions import HTTPError
 
 from treeherder.log_parser import failureline
 from treeherder.log_parser.failureline import get_group_results, write_failure_lines
-from treeherder.log_parser.tasks import store_failure_lines
+
+# Imported before the test_job fixture replaces tasks.parse_logs with a mock.
+from treeherder.log_parser.tasks import parse_logs, store_failure_lines
 from treeherder.model.models import FailureLine, Group, GroupStatus, Job, JobLog
 
 from ..sampledata import SampleData
@@ -550,7 +552,7 @@ class FakeStreamingResponse:
 
     def __init__(self, lines):
         self.lines = lines
-        self.iter_lines_kwargs = None
+        self.iter_content_kwargs = None
         self.closed = False
 
     def __enter__(self):
@@ -562,9 +564,10 @@ class FakeStreamingResponse:
     def close(self):
         self.closed = True
 
-    def iter_lines(self, **kwargs):
-        self.iter_lines_kwargs = kwargs
-        yield from self.lines
+    def iter_content(self, **kwargs):
+        self.iter_content_kwargs = kwargs
+        for line in self.lines:
+            yield line + b"\n"
         raise AssertionError("read past the last line the consumer should need")
 
 
@@ -594,7 +597,7 @@ def test_fetch_log_streams_and_stops_at_cutoff(test_job, monkeypatch):
     store_failure_lines(log_obj)
 
     assert calls == [("http://x/es.log", {"stream": True})]
-    assert fake.iter_lines_kwargs == {"chunk_size": ITER_LINES_CHUNK_SIZE}
+    assert fake.iter_content_kwargs == {"chunk_size": ITER_LINES_CHUNK_SIZE}
     assert fake.closed
     assert FailureLine.objects.count() == cutoff + 1
     assert FailureLine.objects.filter(action="truncated").count() == 1
@@ -694,3 +697,195 @@ def test_group_result_operational_error_propagates(
 
     assert FailureLine.objects.count() == 0
     assert JobLog.objects.get(url="http://my-log.mozilla.org").status == JobLog.PENDING
+
+
+def _crash_record(stackwalk_stdout, line=51424):
+    # Same keys, in the same order, as the crash records mozlog writes: the
+    # stack comes before ``action`` and ``line``.
+    return {
+        "test": "/html/syntax/parsing/custom-element-reparenting-shadow-cycle.html",
+        "signature": "@ nsStyledElement::BindToTree",
+        "stackwalk_stdout": stackwalk_stdout,
+        "stackwalk_stderr": "",
+        "group": "/html/syntax/parsing",
+        "action": "crash",
+        "line": line,
+    }
+
+
+class FakeChunkedResponse(FakeStreamingResponse):
+    """Serves ``body`` in fixed-size chunks, as ``iter_content`` would."""
+
+    def __init__(self, body, chunk_size):
+        super().__init__([])
+        self.body = body
+        self.chunk_size = chunk_size
+
+    def iter_content(self, **kwargs):
+        for start in range(0, len(self.body), self.chunk_size):
+            yield self.body[start : start + self.chunk_size]
+
+
+@pytest.fixture
+def small_line_limit(monkeypatch):
+    monkeypatch.setattr(failureline, "MAX_ERRORSUMMARY_LINE_BYTES", 1000)
+    monkeypatch.setattr(failureline, "OVERSIZED_LINE_HEAD_BYTES", 300)
+    monkeypatch.setattr(failureline, "OVERSIZED_LINE_TAIL_BYTES", 300)
+
+
+def test_iter_raw_lines_splits_across_chunks(small_line_limit):
+    long_line = b"x" * 5000
+    body = b"first\r\n\nsecond\n" + long_line + b"\nlast"
+    raw = list(failureline._iter_raw_lines(FakeChunkedResponse(body, chunk_size=7)))
+
+    assert raw[:3] == [b"first\r", b"", b"second"]
+    oversized = raw[3]
+    assert isinstance(oversized, failureline._OversizedLine)
+    assert oversized.size == len(long_line)
+    assert oversized.head == long_line[:300]
+    assert oversized.tail == long_line[-300:]
+    assert raw[4:] == [b"last"]
+
+
+def test_iter_raw_lines_memory_is_bounded_by_the_line_limit():
+    """A 40 MB line (the poison errorsummary lines were 36 MB) must not be held
+    in memory whole."""
+    import tracemalloc
+
+    chunk = b"x" * (1024 * 1024)
+
+    class FortyMegLine(FakeStreamingResponse):
+        def iter_content(self, **kwargs):
+            yield b'{"action": "crash", "stackwalk_stdout": "'
+            for _ in range(40):
+                yield chunk
+            yield b'", "line": 1}\n'
+
+    tracemalloc.start()
+    try:
+        (raw,) = failureline._iter_raw_lines(FortyMegLine([]))
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+    assert isinstance(raw, failureline._OversizedLine)
+    assert raw.size > 40 * 1024 * 1024
+    assert peak < 3 * failureline.MAX_ERRORSUMMARY_LINE_BYTES
+
+
+def test_salvage_oversized_crash_line(small_line_limit):
+    stack = "Crash reason:  SIGSEGV\n" + 'frame "x" é\n' * 500
+    raw_line = json.dumps(_crash_record(stack)).encode()
+    oversized = failureline._OversizedLine(raw_line[:1001])
+    oversized.add(raw_line[1001:])
+
+    record = failureline._salvage_oversized_line(oversized)
+
+    expected = _crash_record(None)
+    del expected["stackwalk_stdout"]
+    stackwalk_stdout = record.pop("stackwalk_stdout")
+    assert record == expected
+    kept, note = stackwalk_stdout.rsplit("\n", 1)
+    assert stack.startswith(kept)
+    assert kept.startswith("Crash reason:  SIGSEGV\n")
+    assert note == f"[truncated: errorsummary line was {len(raw_line)} bytes]"
+
+
+@pytest.mark.parametrize("cut", ["\\u00", "\\", "\\ud83d", "\\ud83d\\ude"])
+def test_salvage_drops_an_escape_cut_off_by_the_head(cut):
+    head = b'{"action": "crash", "line": 3, "stackwalk_stdout": "abc' + cut.encode()
+    oversized = failureline._OversizedLine(head)
+
+    record = failureline._salvage_oversized_line(oversized)
+
+    assert record["stackwalk_stdout"].startswith("abc\n[truncated:")
+
+
+def test_salvage_handles_arrays_without_catastrophic_backtracking():
+    import time
+
+    head = (
+        b'{"action": "crash", "line": 7, "known_intermittent": ["FAIL", "TIMEOUT"], '
+        b'"ids": [' + b"1" * 40 + b', {"nested": 1}], "stack": "abc'
+    )
+    started = time.monotonic()
+    record = failureline._salvage_oversized_line(failureline._OversizedLine(head))
+
+    assert time.monotonic() - started < 1
+    assert record["known_intermittent"] == ["FAIL", "TIMEOUT"]
+    assert record["line"] == 7
+
+
+def test_salvage_returns_none_without_action_and_line(small_line_limit):
+    # The huge value is the last one, so the tail does not hold ``line`` either.
+    raw_line = json.dumps({"action": "crash", "stackwalk_stdout": "x" * 5000}).encode()
+    oversized = failureline._OversizedLine(raw_line)
+
+    assert failureline._salvage_oversized_line(oversized) is None
+
+
+def test_store_error_summary_with_oversized_line(
+    activate_responses, test_repository, test_job, small_line_limit
+):
+    log_url = "http://my-log.mozilla.org"
+    before = {"action": "log", "line": 1, "level": "ERROR", "message": "before"}
+    after = {"action": "log", "line": 9, "level": "ERROR", "message": "after"}
+    no_line = {"action": "crash", "stackwalk_stdout": "y" * 5000}
+    body = "\n".join(
+        json.dumps(record) for record in [before, _crash_record("z" * 5000, line=5), no_line, after]
+    )
+    responses.add(responses.GET, log_url, body=body.encode(), status=200)
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url=log_url)
+
+    store_failure_lines(log_obj)
+
+    assert list(FailureLine.objects.order_by("line").values_list("line", "action")) == [
+        (1, "log"),
+        (5, "crash"),
+        (9, "log"),
+    ]
+    crash = FailureLine.objects.get(line=5)
+    assert crash.signature == "@ nsStyledElement::BindToTree"
+    assert crash.test == _crash_record("")["test"]
+    assert crash.stackwalk_stdout.startswith("zzz")
+    assert "[truncated: errorsummary line was" in crash.stackwalk_stdout
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.PARSED
+
+
+def test_store_failure_lines_counts_the_attempt_before_parsing(test_job, monkeypatch):
+    """The attempt must be saved before parsing starts, so an attempt that kills
+    the worker still counts towards the parse_logs attempt limit."""
+    from treeherder.log_parser import tasks
+
+    log_obj = JobLog.objects.create(job=test_job, name="errorsummary_json", url="http://x/es.log")
+    saved_attempts = []
+
+    def fake_store(job_log):
+        saved_attempts.append(JobLog.objects.get(id=job_log.id).parse_attempts)
+        raise MemoryError
+
+    monkeypatch.setattr(tasks.failureline, "store_failure_lines", fake_store)
+
+    with pytest.raises(MemoryError):
+        tasks.store_failure_lines(log_obj)
+
+    assert saved_attempts == [1]
+
+
+def test_parse_logs_gives_up_on_errorsummary_after_three_attempts(test_job, monkeypatch):
+    from treeherder.log_parser import tasks
+
+    log_obj = JobLog.objects.create(
+        job=test_job, name="errorsummary_json", url="http://x/es.log", parse_attempts=3
+    )
+
+    def fail_if_called(job_log):
+        raise AssertionError("parsed a log that is out of attempts")
+
+    monkeypatch.setattr(tasks.failureline, "store_failure_lines", fail_if_called)
+
+    parse_logs(test_job.id, [log_obj.id], "normal")
+
+    log_obj.refresh_from_db()
+    assert log_obj.status == JobLog.FAILED
