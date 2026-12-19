@@ -1,5 +1,6 @@
 import { useMemo, useCallback, memo } from 'react';
 import PropTypes from 'prop-types';
+import { useLocation } from 'react-router';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
 
@@ -22,11 +23,48 @@ function PushJobs({
   duplicateJobsVisible,
   groupCountsExpanded,
   platforms,
+  variantPlatforms = [],
   toggleSelectedRunnableJob,
 }) {
   const aggregateId = useMemo(
     () => getPushTableId(repoName, push.id, push.revision),
     [repoName, push.id, push.revision],
+  );
+
+  // Watch the URL so the variant section re-evaluates when the selection changes
+  const location = useLocation();
+  const selectedTaskRun = useMemo(
+    () => new URLSearchParams(location.search).get('selectedTaskRun'),
+    [location.search],
+  );
+
+  // Only show the variant heading when at least one of its jobs is visible.
+  // Like Platform, the selected job stays visible even when filtered out.
+  const hasVisibleVariantJobs = useMemo(
+    () =>
+      variantPlatforms.some((platform) =>
+        platform.groups.some((group) =>
+          group.jobs.some(
+            (job) =>
+              (filterModel.showJob(job) || job.task_run === selectedTaskRun) &&
+              (job.state !== 'runnable' || runnableVisible),
+          ),
+        ),
+      ),
+    [variantPlatforms, filterModel, runnableVisible, selectedTaskRun],
+  );
+
+  const renderPlatform = (platform) => (
+    <Platform
+      platform={platform}
+      filterModel={filterModel}
+      pushGroupState={pushGroupState}
+      key={`${platform.name}${platform.option}`}
+      duplicateJobsVisible={duplicateJobsVisible}
+      groupCountsExpanded={groupCountsExpanded}
+      runnableVisible={runnableVisible}
+      toggleSelectedRunnableJob={toggleSelectedRunnableJob}
+    />
   );
 
   const selectJob = useCallback(
@@ -121,18 +159,7 @@ function PushJobs({
       <table id={aggregateId} className="table-hover">
         <tbody>
           {platforms ? (
-            platforms.map((platform) => (
-              <Platform
-                platform={platform}
-                filterModel={filterModel}
-                pushGroupState={pushGroupState}
-                key={`${platform.name}${platform.option}`}
-                duplicateJobsVisible={duplicateJobsVisible}
-                groupCountsExpanded={groupCountsExpanded}
-                runnableVisible={runnableVisible}
-                toggleSelectedRunnableJob={toggleSelectedRunnableJob}
-              />
-            ))
+            platforms.map(renderPlatform)
           ) : (
             <tr>
               <td>
@@ -146,6 +173,20 @@ function PushJobs({
             </tr>
           )}
         </tbody>
+        {hasVisibleVariantJobs && (
+          <tbody data-testid="manifest-variant-jobs">
+            <tr>
+              <td
+                colSpan={2}
+                className="manifest-variant-heading"
+                title="These jobs ran a different set of test manifests than the scheduled job with the same name (for example, backfills), so their results are not compared with it."
+              >
+                Different test manifests
+              </td>
+            </tr>
+            {variantPlatforms.map(renderPlatform)}
+          </tbody>
+        )}
       </table>
     </div>
   );
@@ -163,6 +204,7 @@ PushJobs.propTypes = {
   duplicateJobsVisible: PropTypes.bool.isRequired,
   groupCountsExpanded: PropTypes.bool.isRequired,
   platforms: PropTypes.arrayOf(PropTypes.shape({})).isRequired,
+  variantPlatforms: PropTypes.arrayOf(PropTypes.shape({})),
   filterModel: PropTypes.shape({}).isRequired,
 };
 
