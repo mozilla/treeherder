@@ -29,6 +29,17 @@ from treeherder.model.models import (
 
 logger = logging.getLogger(__name__)
 
+# For each incoming job state, the stored states it must not overwrite:
+# completed is final, and a job never moves back to an earlier state.
+# Allowed: unscheduled -> pending/running/completed, pending -> running/completed,
+# running -> completed.
+STATES_NOT_OVERWRITTEN_BY = {
+    "unscheduled": ("pending", "running", "completed"),
+    "pending": ("running", "completed"),
+    "running": ("completed",),
+    "completed": ("completed",),
+}
+
 
 def _get_number(s):
     try:
@@ -61,14 +72,9 @@ def _remove_existing_jobs(data):
             new_data.append(datum)
         else:
             current_state = state_map[job["job_guid"]]
-            # Block invalid state transitions:
-            # - completed is immutable (completed -> any)
-            # - no backwards transitions (running -> pending, pending/running -> unscheduled)
-            # Allowed: unscheduled -> pending/running/completed, pending -> running/completed, running -> completed
-            if (
-                current_state == "completed"
-                or (job["state"] == "pending" and current_state == "running")
-                or (job["state"] == "unscheduled" and current_state in ("pending", "running"))
+            # Skip invalid state transitions (see STATES_NOT_OVERWRITTEN_BY).
+            if current_state == "completed" or current_state in STATES_NOT_OVERWRITTEN_BY.get(
+                job["state"], ()
             ):
                 continue
             new_data.append(datum)
@@ -211,13 +217,14 @@ def _load_job(repository, job_datum, push_id):
     # first, try to create the job with the given guid (if it doesn't
     # exist yet)
     job_guid_root = get_guid_root(job_guid)
+    created = False
     if not Job.objects.filter(guid__in=[job_guid, job_guid_root]).exists():
         # This could theoretically already have been created by another process
         # that is running updates simultaneously.  So just attempt to create
         # it, but allow it to skip if it's the same guid.  The odds are
         # extremely high that this is a pending and running job that came in
         # quick succession and are being processed by two different workers.
-        Job.objects.get_or_create(
+        _, created = Job.objects.get_or_create(
             guid=job_guid,
             defaults={
                 "repository": repository,
@@ -266,26 +273,41 @@ def _load_job(repository, job_datum, push_id):
             ignore_conflicts=True,
         )
 
-    # Update job with any data that would have changed
-    Job.objects.filter(id=job.id).update(
-        guid=job_guid,
-        signature=signature,
-        build_platform=build_platform,
-        machine_platform=machine_platform,
-        machine=machine,
-        option_collection_hash=option_collection_hash,
-        job_type=job_type,
-        job_group=job_group,
-        product=product,
-        result=result,
-        state=state,
-        tier=tier,
-        submit_time=submit_time,
-        start_time=start_time,
-        end_time=end_time,
-        last_modified=datetime.now(),
-        push_id=push_id,
+    # Update job with any data that would have changed. The state check in
+    # _remove_existing_jobs() ran before this, so it can't stop a message for
+    # the same task that another worker handled in the meantime: a task that
+    # finishes within milliseconds of starting sends its running and completed
+    # messages almost together, and the running one could land last and set a
+    # completed job back to running. Checking the stored state in the UPDATE
+    # itself makes the guard hold however the messages interleave.
+    updated = (
+        Job.objects.filter(id=job.id)
+        .exclude(state__in=STATES_NOT_OVERWRITTEN_BY.get(state, ("completed",)))
+        .update(
+            guid=job_guid,
+            signature=signature,
+            build_platform=build_platform,
+            machine_platform=machine_platform,
+            machine=machine,
+            option_collection_hash=option_collection_hash,
+            job_type=job_type,
+            job_group=job_group,
+            product=product,
+            result=result,
+            state=state,
+            tier=tier,
+            submit_time=submit_time,
+            start_time=start_time,
+            end_time=end_time,
+            last_modified=datetime.now(),
+            push_id=push_id,
+        )
     )
+    if not updated and not created:
+        # The stored job is already further along than this message, which
+        # is stale; its logs and artifacts belong to the newer state.
+        logger.debug("Skipped stale %s update for job %s", state, job.id)
+        return job_guid
 
     job_log_status_map = dict([(k, v) for (v, k) in JobLog.STATUSES])
     log_refs = job_datum.get("log_references", [])
