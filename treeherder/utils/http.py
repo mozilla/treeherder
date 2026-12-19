@@ -38,3 +38,30 @@ def fetch_json(url, params=None, headers=None):
 def fetch_text(url):
     response = make_request(url)
     return response.text
+
+
+# Bytes read per chunk by ``read_bounded``.
+READ_BOUNDED_CHUNK_SIZE = 64 * 1024
+
+
+class ResponseTooLargeError(Exception):
+    """More than the allowed number of bytes was read, after decompression."""
+
+    def __init__(self, limit):
+        super().__init__(f"More than {limit} bytes read after decompression")
+        self.limit = limit
+
+
+def read_bounded(response, max_bytes):
+    """Return the body of a streamed ``response`` (``stream=True``), decompressed.
+
+    ``Content-Length`` is the compressed size when the body is gzipped and may be
+    missing, so it can't bound memory. This stops reading, and raises
+    ``ResponseTooLargeError``, as soon as more than ``max_bytes`` have been read.
+    """
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=READ_BOUNDED_CHUNK_SIZE):
+        body += chunk
+        if len(body) > max_bytes:
+            raise ResponseTooLargeError(max_bytes)
+    return body

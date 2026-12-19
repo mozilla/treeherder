@@ -388,9 +388,15 @@ def _should_ingest(framework_name: str, suites: list, is_perfherder_data_json: b
 
 def store_performance_artifact(job, artifact):
     blob = json.loads(artifact["blob"])
-    performance_data = blob["performance_data"]
+    store_performance_data(job, blob["performance_data"], blob.get("logurl", ""))
 
-    log_url = blob.get("logurl", "")
+
+def store_performance_data(job, performance_data, log_url=""):
+    """Store already-parsed performance data (one datum or a list of them) for ``job``.
+
+    ``log_url`` is the URL of the artifact the data came from; it decides whether
+    the data is ingested (see ``_should_ingest``).
+    """
     is_perfherder_data_json = log_url.endswith(".json") and "perfherder-data" in log_url
 
     if isinstance(performance_data, list):
