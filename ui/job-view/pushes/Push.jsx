@@ -21,11 +21,7 @@ import JobModel from '../../models/job';
 import RunnableJobModel from '../../models/runnableJob';
 import { getRevisionTitle } from '../../helpers/revision';
 import { getPercentComplete } from '../../helpers/display';
-import {
-  usePushesStore,
-  updateJobMap,
-  recalculateUnclassifiedCounts,
-} from '../../shared/stores/pushesStore';
+import { usePushesStore, updateJobMap } from '../../shared/stores/pushesStore';
 import { notify } from '../../shared/stores/notificationStore';
 import {
   checkRootUrl,
@@ -108,10 +104,15 @@ function Push({
   isOnlyRevision,
   pushHealthVisibility,
 }) {
-  const decisionTaskMap = usePushesStore((state) => state.decisionTaskMap);
+  // Select only what this push needs, so it doesn't re-render when the
+  // other pushes get new jobs.
+  const decisionTask = usePushesStore(
+    (state) => state.decisionTaskMap[push.id],
+  );
   const bugSummaryMap = usePushesStore((state) => state.bugSummaryMap);
-  const allUnclassifiedFailureCount = usePushesStore(
-    (state) => state.allUnclassifiedFailureCount,
+  // Only used for the window title when this is the only push shown.
+  const allUnclassifiedFailureCount = usePushesStore((state) =>
+    isOnlyRevision ? state.allUnclassifiedFailureCount : null,
   );
   const location = useLocation();
   const isMobile = useIsMobile();
@@ -272,18 +273,12 @@ function Push({
         setJobCounts(newJobCounts);
 
         if (!skipJobMap) {
+          // This also recalculates the unclassified failure counts.
           updateJobMap(jobs);
         }
-        recalculateUnclassifiedCounts();
       }
     },
-    [
-      push,
-      sortGroupedJobs,
-      groupJobByPlatform,
-      updateJobMap,
-      recalculateUnclassifiedCounts,
-    ],
+    [push, sortGroupedJobs, groupJobByPlatform],
   );
 
   const fetchJobs = useCallback(async () => {
@@ -332,7 +327,9 @@ function Push({
       const newJobs = jobs[push.id];
 
       if (newJobs) {
-        mapPushJobs(newJobs);
+        // The store's jobMap was already updated for all the pushes by
+        // ``fetchNewJobs``.
+        mapPushJobs(newJobs, true);
       }
     },
     [push.id, mapPushJobs],
@@ -451,7 +448,7 @@ function Push({
   const showRunnableJobs = useCallback(async () => {
     try {
       const runJobList = await RunnableJobModel.getList(currentRepo, {
-        decisionTask: decisionTaskMap[push.id],
+        decisionTask,
         push_id: push.id,
       });
 
@@ -466,7 +463,7 @@ function Push({
         'danger',
       );
     }
-  }, [currentRepo, decisionTaskMap, push.id, mapPushJobs]);
+  }, [currentRepo, decisionTask, push.id, mapPushJobs]);
 
   const hideRunnableJobs = useCallback(() => {
     const newJobList = jobListRef.current.filter(
@@ -495,7 +492,7 @@ function Push({
     try {
       notify('Fetching runnable jobs... This could take a while...');
       let fuzzyList = await RunnableJobModel.getList(currentRepo, {
-        decisionTask: decisionTaskMap[push.id],
+        decisionTask,
       });
       fuzzyList = [
         ...new Set(
@@ -520,7 +517,7 @@ function Push({
         'danger',
       );
     }
-  }, [currentRepo, decisionTaskMap, push.id]);
+  }, [currentRepo, decisionTask]);
 
   const cycleWatchState = useCallback(async () => {
     if (!notificationSupported) {
@@ -609,7 +606,6 @@ function Push({
     branch,
   } = push;
   const tipRevision = push.revisions[0];
-  const decisionTask = decisionTaskMap[push.id];
   const decisionTaskId = decisionTask ? decisionTask.id : null;
 
   if (isOnlyRevision) {
@@ -660,7 +656,7 @@ function Push({
         selectedRunnableJobs={selectedRunnableJobs}
         notificationSupported={notificationSupported}
         pushHealthVisibility={pushHealthVisibility}
-        decisionTaskMap={decisionTaskMap}
+        decisionTask={decisionTask}
         groupCountsExpanded={groupCountsExpanded}
         togglePushCollapsed={togglePushCollapsed}
       />

@@ -129,19 +129,7 @@ export function useJobButtonRegistry(job, filterModel, filterPlatformCb) {
     return () => {
       unregisterJobButton(job.id);
     };
-    // We intentionally only run this on mount/unmount and when job.id changes
-  }, [job.id, job, refilter, setSelected, toggleRunnableSelected]);
-
-  // Update the registry when callbacks change
-  useEffect(() => {
-    const imperativeHandle = {
-      props: { job, visible: job.visible },
-      setSelected,
-      toggleRunnableSelected,
-      refilter,
-    };
-    registerJobButton(job.id, imperativeHandle);
-  }, [job, setSelected, toggleRunnableSelected, refilter]);
+  }, [job, refilter, setSelected, toggleRunnableSelected]);
 
   return {
     isSelected,

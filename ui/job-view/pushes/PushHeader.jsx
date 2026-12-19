@@ -65,7 +65,7 @@ function PushHeader({
   collapsed,
   jobCounts,
   pushHealthVisibility,
-  decisionTaskMap,
+  decisionTask,
   watchState = 'none',
   currentRepo,
   togglePushCollapsed,
@@ -88,7 +88,7 @@ function PushHeader({
     ) {
       return;
     }
-    const { id: decisionTaskId } = decisionTaskMap[pushId];
+    const { id: decisionTaskId } = decisionTask;
 
     PushModel.triggerNewJobs(selectedRunnableJobs, decisionTaskId, currentRepo)
       .then((result) => {
@@ -103,7 +103,7 @@ function PushHeader({
     pushId,
     selectedRunnableJobs,
     hideRunnableJobs,
-    decisionTaskMap,
+    decisionTask,
     currentRepo,
   ]);
 
@@ -113,14 +113,9 @@ function PushHeader({
         'This will cancel all pending and running jobs for this push. It cannot be undone! Are you sure?',
       )
     ) {
-      JobModel.cancelAll(
-        push.id,
-        currentRepo,
-        notify,
-        decisionTaskMap[push.id],
-      );
+      JobModel.cancelAll(push.id, currentRepo, notify, decisionTask);
     }
-  }, [push, currentRepo, decisionTaskMap]);
+  }, [push, currentRepo, decisionTask]);
 
   const pinAllShownJobs = useCallback(() => {
     const shownJobs = getAllShownJobs(pushId);
@@ -326,7 +321,7 @@ PushHeader.propTypes = {
   collapsed: PropTypes.bool.isRequired,
   jobCounts: PropTypes.shape({}).isRequired,
   pushHealthVisibility: PropTypes.string.isRequired,
-  decisionTaskMap: PropTypes.shape({}).isRequired,
+  decisionTask: PropTypes.shape({}),
   watchState: PropTypes.string,
   pushHealthStatusCallback: PropTypes.func,
   currentRepo: PropTypes.shape({}).isRequired,

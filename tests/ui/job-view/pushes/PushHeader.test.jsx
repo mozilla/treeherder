@@ -36,7 +36,6 @@ const renderHeader = (props = {}) =>
         collapsed={false}
         jobCounts={jobCounts}
         pushHealthVisibility="None"
-        decisionTaskMap={{}}
         currentRepo={{ name: 'try' }}
         togglePushCollapsed={() => {}}
         {...props}

@@ -124,7 +124,6 @@ const App = () => {
   // Zustand state
   const selectedJob = useSelectedJobStore((state) => state.selectedJob);
   const hasSelectedJob = !!selectedJob;
-  const jobMap = usePushesStore((state) => state.jobMap);
 
   // Get initial URL params
   const urlParams = getAllUrlParams();
@@ -223,16 +222,16 @@ const App = () => {
     setFilterModel(new FilterModel(navigate, { pathname, search, hash }));
   }, [navigate]);
 
-  const getAllShownJobs = useCallback(
-    (pushId) => {
-      const jobList = Object.values(jobMap);
+  // Read the jobMap when called rather than subscribing to it, so the whole
+  // app doesn't re-render (with a new callback for every push) each time
+  // jobs are loaded or updated.
+  const getAllShownJobs = useCallback((pushId) => {
+    const jobList = Object.values(usePushesStore.getState().jobMap);
 
-      return pushId
-        ? jobList.filter((job) => job.push_id === pushId && job.visible)
-        : jobList.filter((job) => job.visible);
-    },
-    [jobMap],
-  );
+    return pushId
+      ? jobList.filter((job) => job.push_id === pushId && job.visible)
+      : jobList.filter((job) => job.visible);
+  }, []);
 
   const toggleFieldFilterVisible = useCallback(() => {
     setIsFieldFilterVisible((prev) => !prev);

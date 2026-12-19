@@ -29,16 +29,6 @@ function Platform({
 }) {
   const [filteredPlatform, setFilteredPlatform] = useState(platform);
 
-  // Track previous props for comparison
-  const prevPropsRef = useRef({
-    platform,
-    filterModel,
-    pushGroupState,
-    duplicateJobsVisible,
-    groupCountsExpanded,
-    runnableVisible,
-  });
-
   const filter = useCallback(
     (selectedTaskRun) => {
       const newFilteredPlatform = { ...platform };
@@ -66,57 +56,21 @@ function Platform({
     [platform, filterModel, runnableVisible],
   );
 
-  const filterCb = useCallback(
-    (selectedTaskRun) => {
-      filter(selectedTaskRun);
-    },
-    [filter],
-  );
+  // The job buttons get this callback as a prop, so it must keep the same
+  // identity when the platform's jobs or the filters change.  Otherwise
+  // every button of the push would re-render each time one of its jobs is
+  // updated.
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
+  const filterCb = useCallback((selectedTaskRun) => {
+    filterRef.current(selectedTaskRun);
+  }, []);
 
+  // Re-filter when the jobs or the filters change.  ``filter`` changes
+  // exactly when one of its inputs does.
   useEffect(() => {
-    const selectedTaskRun = getUrlParam('selectedTaskRun');
-    filter(selectedTaskRun);
+    filter(getUrlParam('selectedTaskRun'));
   }, [filter]);
-
-  // componentDidUpdate - check for prop changes
-  useEffect(() => {
-    const prevProps = prevPropsRef.current;
-    const propsToCheck = [
-      'platform',
-      'filterModel',
-      'pushGroupState',
-      'duplicateJobsVisible',
-      'groupCountsExpanded',
-      'runnableVisible',
-    ];
-
-    const currentProps = {
-      platform,
-      filterModel,
-      pushGroupState,
-      duplicateJobsVisible,
-      groupCountsExpanded,
-      runnableVisible,
-    };
-
-    const hasChanged = propsToCheck.some(
-      (prop) => prevProps[prop] !== currentProps[prop],
-    );
-
-    if (hasChanged) {
-      filter(getUrlParam('selectedTaskRun'));
-    }
-
-    prevPropsRef.current = currentProps;
-  }, [
-    platform,
-    filterModel,
-    pushGroupState,
-    duplicateJobsVisible,
-    groupCountsExpanded,
-    runnableVisible,
-    filter,
-  ]);
 
   const suffix =
     (thSimplePlatforms.includes(filteredPlatform.name) &&
