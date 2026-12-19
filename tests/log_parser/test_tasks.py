@@ -5,6 +5,7 @@ import pytest
 from tests.test_utils import add_log_response
 from treeherder.etl.jobs import store_job_data
 from treeherder.etl.push import store_push_data
+from treeherder.log_parser.tasks import parse_logs
 from treeherder.model.error_summary import bug_suggestions_line, get_error_summary
 from treeherder.model.models import Bugscache, Job, TextLogError
 
@@ -228,3 +229,50 @@ def test_bug_suggestion_line_no_stb(
             ),
         }
     ]
+
+
+def test_peak_rss_kb_is_in_kib():
+    """ru_maxrss is bytes on macOS and KiB on Linux; both must come back as KiB."""
+    from treeherder.log_parser.tasks import peak_rss_kb
+
+    # A Python process running Django is well over 1 MiB and well under 16 GiB.
+    assert 1024 < peak_rss_kb() < 16 * 1024 * 1024
+
+
+@pytest.mark.django_db
+def test_parse_logs_records_peak_rss_growth_when_parser_fails(test_job):
+    """Peak memory growth is reported for each log, even when its parser raises.
+
+    ``parse_logs`` is the module-level import: ``test_job`` replaces the module
+    attribute with a mock."""
+    from treeherder.log_parser import tasks
+    from treeherder.model.models import JobLog
+
+    job_log = JobLog.objects.create(
+        job=test_job, name="live_backing_log", url="http://foo.tld/log.gz"
+    )
+
+    with (
+        patch.object(tasks, "post_log_artifacts", side_effect=ValueError("boom")),
+        patch.object(tasks, "peak_rss_kb", side_effect=[200_000, 260_000]),
+        patch.object(tasks.newrelic.agent, "add_custom_attribute") as add_attribute,
+        pytest.raises(ValueError),
+    ):
+        parse_logs(test_job.id, [job_log.id], "normal")
+
+    add_attribute.assert_any_call("job_log_live_backing_log_peak_rss_growth_kb", 60_000)
+    add_attribute.assert_any_call("worker_peak_rss_kb", 260_000)
+
+
+@pytest.mark.parametrize("over_limit_kb, warned", [(0, False), (1, True)])
+def test_record_peak_rss_growth_warns_on_large_growth(caplog, over_limit_kb, warned):
+    from treeherder.log_parser import tasks
+    from treeherder.model.models import JobLog
+
+    growth_kb = tasks.PEAK_RSS_GROWTH_WARNING_KB + over_limit_kb
+    job_log = JobLog(id=7, name="errorsummary_json", url="http://foo.tld/errorsummary.log")
+
+    with patch.object(tasks, "peak_rss_kb", return_value=150_000 + growth_kb):
+        tasks.record_peak_rss_growth(job_log, 150_000)
+
+    assert ("raised the worker's peak memory" in caplog.text) is warned

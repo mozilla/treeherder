@@ -1,4 +1,7 @@
 import logging
+import os
+import resource
+import sys
 
 import newrelic.agent
 import simplejson as json
@@ -18,10 +21,45 @@ from . import failureline, intermittents
 
 logger = logging.getLogger(__name__)
 
+# Parsing a log that raises the worker's peak memory by more than this is logged
+# as a warning, so the logs behind worker OOMs can be found by searching for it.
+PEAK_RSS_GROWTH_WARNING_KB = 100 * 1024
+
+
+def peak_rss_kb():
+    """Return this process's peak resident memory in KiB.
+
+    This is the figure Celery compares with ``--max-memory-per-child`` after
+    each task. ``ru_maxrss`` is in KiB on Linux but in bytes on macOS.
+    """
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak // 1024 if sys.platform == "darwin" else peak
+
+
+def record_peak_rss_growth(job_log, peak_before_kb):
+    """Report how much parsing ``job_log`` raised the worker's peak memory.
+
+    Together with the pid and the worker's peak, this tells one huge log (a
+    single large jump) apart from slow growth across many tasks.
+    """
+    peak_after_kb = peak_rss_kb()
+    growth_kb = peak_after_kb - peak_before_kb
+    newrelic.agent.add_custom_attribute(f"job_log_{job_log.name}_peak_rss_growth_kb", growth_kb)
+    newrelic.agent.add_custom_attribute("worker_peak_rss_kb", peak_after_kb)
+    if growth_kb > PEAK_RSS_GROWTH_WARNING_KB:
+        logger.warning(
+            "Parsing log %s (%s) raised the worker's peak memory by %d KiB to %d KiB",
+            job_log.id,
+            job_log.url,
+            growth_kb,
+            peak_after_kb,
+        )
+
 
 @retryable_task(name="log-parser", max_retries=10)
 def parse_logs(job_id, job_log_ids, priority):
     newrelic.agent.add_custom_attribute("job_id", str(job_id))
+    newrelic.agent.add_custom_attribute("worker_pid", os.getpid())
 
     job = Job.objects.get(id=job_id)
 
@@ -72,6 +110,7 @@ def parse_logs(job_id, job_log_ids, priority):
             if not parser:
                 continue
 
+            peak_before_kb = peak_rss_kb()
             try:
                 parser(job_log)
             except Exception as e:
@@ -86,6 +125,8 @@ def parse_logs(job_id, job_log_ids, priority):
                 # track the exception on NewRelic but don't stop parsing future
                 # log lines.
                 newrelic.agent.notice_error()
+            finally:
+                record_peak_rss_growth(job_log, peak_before_kb)
 
         # Raise so we trigger the retry decorator.
         if first_exception:
