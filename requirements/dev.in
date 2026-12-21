@@ -34,4 +34,4 @@ vcrpy==9.4.2
 # pip-compile for pinning versions
 pip-tools==7.7.0
 
-urllib3==2.8.0
+urllib3==2.8.1
