@@ -75,6 +75,25 @@ class TestGetProbeLabels:
             probe.name, "Windows", project="mozdata"
         )
 
+    def test_labeled_probe_with_labels_setting(self, sherlock, labeled_metric_info, fake_mozdetect):
+        """Test only the labels selected in the probe definition are returned."""
+        fake_mozdetect.telemetry_query.get_metric_labels.return_value = ["http", "https", "ws"]
+        labeled_metric_info["data"]["monitor"]["labels"] = ["https", "ws", "ftp"]
+        probe = TelemetryProbe(labeled_metric_info)
+
+        assert sherlock._get_probe_labels(probe, "Windows", "mozdata") == ["https", "ws"]
+
+    def test_labeled_probe_with_labels_setting_and_label_filter(
+        self, sherlock, labeled_metric_info, fake_mozdetect
+    ):
+        """Test the label filter can't select labels outside the probe definition."""
+        fake_mozdetect.telemetry_query.get_metric_labels.return_value = ["http", "https", "ws"]
+        labeled_metric_info["data"]["monitor"]["labels"] = ["https", "ws"]
+        probe = TelemetryProbe(labeled_metric_info)
+
+        assert sherlock._get_probe_labels(probe, "Windows", "mozdata", label_filter="ws") == ["ws"]
+        assert sherlock._get_probe_labels(probe, "Windows", "mozdata", label_filter="http") == []
+
     def test_labeled_probe_with_label_filter(self, sherlock, labeled_metric_info, fake_mozdetect):
         """Test only the requested label is returned when a filter is given."""
         fake_mozdetect.telemetry_query.get_metric_labels.return_value = ["http", "https"]
