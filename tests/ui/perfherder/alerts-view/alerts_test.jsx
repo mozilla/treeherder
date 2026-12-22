@@ -3,7 +3,6 @@ import {
   render,
   fireEvent,
   waitFor,
-  waitForElementToBeRemoved,
 } from '@testing-library/react';
 import fetchMock from 'fetch-mock';
 import { MemoryRouter } from 'react-router';
@@ -572,6 +571,7 @@ test('selecting an alert and marking it as invalid only updates that alert', asy
   });
 
   await waitFor(() => {
+    expect(queryByText('Mark invalid')).toBeNull();
     expect(alertCheckbox1).toHaveProperty('checked', false);
   });
 });

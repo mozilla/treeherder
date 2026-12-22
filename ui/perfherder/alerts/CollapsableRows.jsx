@@ -4,6 +4,7 @@ import { faAngleDown, faAngleUp } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 import AlertTableRow from './AlertTableRow';
+import AlertJobNameRow from './AlertJobNameRow';
 
 export default class CollapsableRows extends React.Component {
   topRows = 20;
@@ -27,6 +28,21 @@ export default class CollapsableRows extends React.Component {
     const { filteredAndSortedAlerts } = this.props;
     const { isOpen } = this.state;
 
+    const renderRow = (alert) => (
+      <React.Fragment key={alert.id}>
+        <AlertJobNameRow
+          alert={alert}
+          previousAlert={
+            filteredAndSortedAlerts[filteredAndSortedAlerts.indexOf(alert) - 1]
+          }
+          alerts={filteredAndSortedAlerts}
+          jobsLoading={this.props.jobsLoading}
+          alertSummary={this.props.alertSummary}
+        />
+        <AlertTableRow alert={alert} {...this.props} />
+      </React.Fragment>
+    );
+
     const startRows = filteredAndSortedAlerts.slice(0, this.topRows);
     const middleRows = filteredAndSortedAlerts.slice(
       this.topRows,
@@ -39,9 +55,7 @@ export default class CollapsableRows extends React.Component {
 
     return (
       <React.Fragment>
-        {startRows.map((alert) => (
-          <AlertTableRow key={alert.id} alert={alert} {...this.props} />
-        ))}
+        {startRows.map(renderRow)}
         <tr
           className="border-start border-end"
           role="button"
@@ -56,16 +70,8 @@ export default class CollapsableRows extends React.Component {
           </td>
           <td colSpan="3" aria-labelledby="moreLessAlerts-{alert.id}" />
         </tr>
-        {isOpen && (
-          <React.Fragment>
-            {middleRows.map((alert) => (
-              <AlertTableRow key={alert.id} alert={alert} {...this.props} />
-            ))}
-          </React.Fragment>
-        )}
-        {endRows.map((alert) => (
-          <AlertTableRow key={alert.id} alert={alert} {...this.props} />
-        ))}
+        {isOpen && <React.Fragment>{middleRows.map(renderRow)}</React.Fragment>}
+        {endRows.map(renderRow)}
       </React.Fragment>
     );
   }

@@ -3,6 +3,7 @@ import queryString from 'query-string';
 
 import dayjs from '../../helpers/dayjs';
 import { getApiUrl, getJobsUrl } from '../../helpers/url';
+import { getProjectUrl } from '../../helpers/location';
 import { update, processResponse } from '../../helpers/http';
 import PerfSeriesModel, {
   getSeriesName,
@@ -10,6 +11,7 @@ import PerfSeriesModel, {
 } from '../../models/perfSeries';
 import RepositoryModel from '../../models/repository';
 import JobModel from '../../models/job';
+import PushModel from '../../models/push';
 import { sxsTaskName } from '../../helpers/constants';
 
 import {
@@ -302,6 +304,163 @@ export const getCounterMap = function getCounterMap(
   return cmap;
 };
 
+export const getAlertJobName = (alert) =>
+  alert.originating_job?.job_type_name || null;
+
+const jobLookupWindowSeconds = 7 * 24 * 60 * 60;
+const jobCandidatesPerSignature = 3;
+
+const toApiDate = (epochSeconds) =>
+  new Date(epochSeconds * 1000).toISOString().slice(0, 19);
+
+// Resolves the job each alert originates from, without dedicated backend
+// support. Uses the performance datums of the alert's series around the
+// summary's push: the datum on that push if there is one (otherwise the ones
+// closest in time, since a series always comes from the same job type) gives
+// the job, and the latest datum on an earlier push gives the previous run.
+// Returns a map of alert id ->
+//   { job_type_name, task_id, retry_id, onSummaryPush,
+//     previousRun: { revision, pushId } | null }
+export const fetchOriginatingJobs = async (alertSummary) => {
+  const { repository, push_id: pushId, push_timestamp: pushTime } = alertSummary;
+  const { alerts } = alertSummary;
+  const signatureIds = [
+    ...new Set(alerts.map((alert) => alert.series_signature.id)),
+  ];
+  if (!signatureIds.length || !pushTime) return {};
+
+  try {
+    const datumsBySignature = await PerfSeriesModel.getSeriesData(repository, {
+      signature_id: signatureIds,
+      start_date: toApiDate(pushTime - jobLookupWindowSeconds),
+      end_date: toApiDate(pushTime + jobLookupWindowSeconds),
+    });
+    const datums = Object.values(datumsBySignature).flat();
+
+    // signature id -> candidate job ids, best (closest to the push) first
+    const candidates = {};
+    const previousRuns = {};
+    datums
+      .sort(
+        (a, b) =>
+          Math.abs(a.push_timestamp - pushTime) -
+          Math.abs(b.push_timestamp - pushTime),
+      )
+      .forEach((datum) => {
+        const { signature_id: signatureId, job_id: jobId } = datum;
+        const list = (candidates[signatureId] = candidates[signatureId] || []);
+        if (
+          jobId &&
+          list.length < jobCandidatesPerSignature &&
+          !list.includes(jobId)
+        ) {
+          list.push(jobId);
+        }
+        // closest datum on an earlier push is the previous run
+        if (datum.push_id < pushId && !previousRuns[signatureId]) {
+          previousRuns[signatureId] = {
+            revision: datum.revision,
+            pushId: datum.push_id,
+          };
+        }
+      });
+    // a datum on the summary's push is always the best candidate
+    datums
+      .filter((datum) => datum.push_id === pushId && datum.job_id)
+      .forEach((datum) => {
+        const list = candidates[datum.signature_id];
+        candidates[datum.signature_id] = [
+          datum.job_id,
+          ...list.filter((id) => id !== datum.job_id),
+        ];
+      });
+
+    const jobIds = [...new Set(Object.values(candidates).flat())];
+    if (!jobIds.length) return {};
+
+    const { data: jobs, failureStatus } = await JobModel.getList(
+      { id__in: jobIds.join(',') },
+      { fetchAll: true, uri: getProjectUrl('/jobs/', repository) },
+    );
+    if (failureStatus) return {};
+
+    const jobsById = Object.fromEntries(jobs.map((job) => [job.id, job]));
+    const result = {};
+    alerts.forEach((alert) => {
+      const signatureId = alert.series_signature.id;
+      // job data can expire before the datum, so take the first that exists
+      const jobId = (candidates[signatureId] || []).find((id) => jobsById[id]);
+      if (jobId) {
+        const job = jobsById[jobId];
+        result[alert.id] = {
+          job_type_name: job.job_type_name,
+          task_id: job.task_id,
+          retry_id: job.retry_id,
+          // the job ran on another push: the link can't select it on this one
+          onSummaryPush: job.push_id === pushId,
+          previousRun: previousRuns[signatureId] || null,
+        };
+      }
+    });
+    return result;
+  } catch (e) {
+    // grouping by job is a nicety; the table works without it
+    return {};
+  }
+};
+
+// Number of pushes from `fromRevision` up to `toRevision` (0 when they are the
+// same push), or null if it can't be determined.
+export const fetchPushDistance = async (
+  repository,
+  fromRevision,
+  toRevision,
+) => {
+  try {
+    const { data, failureStatus } = await PushModel.getList({
+      repo: repository,
+      fromchange: fromRevision,
+      tochange: toRevision,
+    });
+    if (failureStatus || !data?.results?.length) return null;
+    // the range is inclusive of both ends
+    return data.results.length - 1;
+  } catch (e) {
+    return null;
+  }
+};
+
+// Stable grouping: alerts keep their relative order within a job, and jobs
+// are ordered by their first alert.
+export const groupAlertsByJob = (alerts) => {
+  const groups = new Map();
+  alerts.forEach((alert) => {
+    const jobName = getAlertJobName(alert);
+    if (!groups.has(jobName)) groups.set(jobName, []);
+    groups.get(jobName).push(alert);
+  });
+  return [...groups.values()].flat();
+};
+
+export const getAlertJobLink = (alert, repository, revision) => {
+  const {
+    task_id: taskId,
+    retry_id: retryId,
+    job_type_name: jobName,
+    onSummaryPush,
+  } = alert.originating_job || {};
+  if (!jobName) return null;
+  // without a job on the summary's push, there is nothing to select: the
+  // link then only filters the jobs view by name
+  return getJobsUrl({
+    repo: repository,
+    revision,
+    ...(taskId &&
+      onSummaryPush && { selectedTaskRun: `${taskId}.${retryId ?? 0}` }),
+    searchStr: jobName,
+  });
+};
+
 // TODO change usage of signature_hash to signature.id
 export const getGraphsLink = function getGraphsLink(
   seriesList,
@@ -433,6 +592,21 @@ export const getTimeRange = (alertSummary) => {
   // default value of one year, for one a push_timestamp exceeds the one year value slightly
   return timeRange || 31536000;
 };
+
+// Graph view of the given alerts' series, with the summary's from/to
+// revisions highlighted.
+export const getGraphsRangeLink = (alerts, alertSummary) =>
+  getGraphsLink(
+    alerts.map((alert) => ({
+      projectName: alertSummary.repository,
+      signature: alert.series_signature.id,
+      frameworkId: alert.series_signature.framework_id,
+    })),
+    [alertSummary.prev_push_revision, alertSummary.revision]
+      .filter(Boolean)
+      .map((revision) => ({ revision })),
+    getTimeRange(alertSummary),
+  );
 
 // TODO change usage of signature_hash to signature.id
 export const getGraphsURL = (
