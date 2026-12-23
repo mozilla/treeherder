@@ -71,6 +71,7 @@ export const thPlatformMap = {
   'linux2404-64-tsan': 'Linux 24.04 tsan',
   'linux2404-64-ccov': 'Linux 24.04 CCov',
   'linux2404-64-nightlyasrelease': 'Linux 24.04 NightlyAsRelease',
+  'linux2404-64-enterprise': 'Linux 24.04 Enterprise',
   'linux64-snap': 'Linux Snap',
   'osx-cross': 'macOS',
   'osx-cross-aarch64': 'macOS AArch64',
