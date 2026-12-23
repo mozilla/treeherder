@@ -1,5 +1,5 @@
 ## Frontend stage
-FROM node:26.15.0-slim AS frontend
+FROM node:26.15.1-slim AS frontend
 
 WORKDIR /app
 
