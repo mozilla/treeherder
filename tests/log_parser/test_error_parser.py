@@ -83,6 +83,8 @@ ERROR_TEST_CASES = (
     "ERROR: No matching distribution found for mercurial==7.2.2",
     # "YOU ARE LEAKING THE WORLD"
     "20:28:29     INFO - WARNING: YOU ARE LEAKING THE WORLD (at least one JSRuntime and everything alive inside it, that is) AT JS_ShutDown TIME.  FIX THIS!",
+    # "^error: " (Rust/Cargo style errors)
+    "error: failed to parse lock file at: /builds/worker/workspace/build/src/tools/lint/moz-linter/Cargo.lock",
 )
 
 NON_ERROR_TEST_CASES = (
