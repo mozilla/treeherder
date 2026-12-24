@@ -182,23 +182,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create version.json
-        run: |
-          # https://github.com/mozilla-services/Dockerflow/blob/master/docs/version_object.md
-          printf '{"commit":"%s","version":"%s","source":"https://github.com/%s","build":"%s"}\n' \
-            "$GITHUB_SHA" \
-            "" \
-            "$GITHUB_REPOSITORY" \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > version.json
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/Dockerfile
-          push: false
-          tags: app:build
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - uses: ./.github/actions/build-docker-image
 
   deploy:
     name: deploy
@@ -210,26 +194,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
-      - name: Create version.json
-        env:
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: |
-          # https://github.com/mozilla-services/Dockerflow/blob/master/docs/version_object.md
-          printf '{"commit":"%s","version":"%s","source":"https://github.com/%s","build":"%s"}\n' \
-            "$GITHUB_SHA" \
-            "$VERSION" \
-            "$GITHUB_REPOSITORY" \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > version.json
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: ./.github/actions/build-docker-image
         with:
-          context: .
-          file: docker/Dockerfile
-          push: false
           load: true
-          tags: app:build
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       # Deploy to Docker Hub
       - name: Login to Docker Hub

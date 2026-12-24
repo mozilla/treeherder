@@ -9,7 +9,8 @@ runs:
 
     - uses: actions/setup-node@v4
       with:
-        node-version-file: package.json
+        # The Node version here should be compatible with `package.json` engines.
+        node-version: '22.0'
         cache: pnpm
 
     - name: Install dependencies
