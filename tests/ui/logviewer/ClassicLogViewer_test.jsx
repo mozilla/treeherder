@@ -36,9 +36,7 @@ describe('ClassicLogViewer error states', () => {
 
     render(<ClassicLogViewer url="https://example.com/broken.log" />);
 
-    expect(
-      await screen.findByText(/Error loading log:/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Error loading log:/)).toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,3 @@
-
-
 const ShortcutTable = function ShortcutTable() {
   return (
     <div className="card">

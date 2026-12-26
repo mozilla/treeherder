@@ -82,9 +82,9 @@ describe('resolveLogLine', () => {
         `[task ${new Date(start + offset).toISOString()}] 14:10:00     INFO - TEST-START | tv.js`,
     );
     recorded.forEach((offset, run) => {
-      expect(resolveLogLine(runs, ['tv.js', 'TEST-START'], start + offset)).toBe(
-        run + 1,
-      );
+      expect(
+        resolveLogLine(runs, ['tv.js', 'TEST-START'], start + offset),
+      ).toBe(run + 1);
     });
   });
 
@@ -144,11 +144,15 @@ describe('resolveLogLine', () => {
     test('is looked for from that line on', () => {
       expect(resolveLogLine(replay, ['@-e:1:1'], time)).toBe(3);
       expect(resolveLogLine(replay, ['@-e:1:1'], time, after)).toBe(7);
-      expect(resolveLogLine(replay, ['_do_main@head.js:287:6'], time, after)).toBe(6);
+      expect(
+        resolveLogLine(replay, ['_do_main@head.js:287:6'], time, after),
+      ).toBe(6);
     });
 
     test('is looked for alone when that line is not in the log', () => {
-      expect(resolveLogLine(replay, ['@-e:1:1'], time, ['not in the log'])).toBe(3);
+      expect(
+        resolveLogLine(replay, ['@-e:1:1'], time, ['not in the log']),
+      ).toBe(3);
     });
 
     test('is looked for alone when it is not printed under that line', () => {

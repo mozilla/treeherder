@@ -106,59 +106,47 @@ describe('displayNumber helper', () => {
 
 test('getFilledBugSummary downstream regressions', async () => {
   const result = getFilledBugSummary(testAlertSummaryDownstreamRegressions);
-  expect(result).toBe(
-    '11% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('11% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary improvements only', async () => {
   const result = getFilledBugSummary(testAlertSummaryImprovementsOnly);
-  expect(result).toBe(
-    '11% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('11% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary invalid regressions', async () => {
   const result = getFilledBugSummary(testAlertSummaryInvalidRegressions);
-  expect(result).toBe(
-    '11% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('11% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary regressions and improvements', async () => {
   const result = getFilledBugSummary(
     testAlertSummaryRegressionsAndImprovements,
   );
-  expect(result).toBe(
-    '5% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('5% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary regressions and reassigned', async () => {
   const result = getFilledBugSummary(testAlertSummaryRegressionsAndReassigned);
-  expect(result).toBe(
-    '11% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('11% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary regressions and reassigned to other summary', async () => {
   const result = getFilledBugSummary(
     testAlertSummaryRegressionsAndReassignedToOther,
   );
-  expect(result).toBe(
-    '5% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('5% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary one regression', async () => {
   const result = getFilledBugSummary(testAlertSummaryWithOneRegression);
-  expect(result).toBe(
-    '5% MySuite regression on 19 March 2021',
-  );
+  expect(result).toBe('5% MySuite regression on 19 March 2021');
 });
 
 test('getFilledBugSummary rounds like the comment 0 table', () => {
-  const alertSummary = JSON.parse(JSON.stringify(testAlertSummaryWithOneRegression));
+  const alertSummary = JSON.parse(
+    JSON.stringify(testAlertSummaryWithOneRegression),
+  );
   const regression = alertSummary.alerts.find((alert) => alert.is_regression);
   // rounds to 0%, so it keeps two decimals like the table does
   regression.amount_pct = 0.4;
@@ -198,12 +186,16 @@ describe('getAcknowledgeByDate', () => {
 
 describe('formatPushDescription', () => {
   const revision = '99f6d3d31f06a8a7c9e1b2d3e4f5a6b7c8d9e0f1';
-  const pushLog = 'https://hg.mozilla.org/integration/autoland/pushloghtml?changeset=99f6d3d31f06';
+  const pushLog =
+    'https://hg.mozilla.org/integration/autoland/pushloghtml?changeset=99f6d3d31f06';
   const commit = (title, rev = `${title.length}`.padEnd(40, '0')) => ({
     revision: rev,
     comments: `${title}\n\nDifferential Revision: https://phabricator.services.mozilla.com/D1`,
   });
-  const tipCommit = commit('Bug 2072102 - Update application-services', revision);
+  const tipCommit = commit(
+    'Bug 2072102 - Update application-services',
+    revision,
+  );
 
   test('lists a single commit under a bullet point', () => {
     expect(formatPushDescription(revision, pushLog, [tipCommit])).toBe(

@@ -106,7 +106,9 @@ export default class StatusDropdown extends React.Component {
       .filter(
         (alert) =>
           severeAlertSeverities.includes(alert.severity) &&
-          ![alertStatusMap.invalid, alertStatusMap.infra].includes(alert.status),
+          ![alertStatusMap.invalid, alertStatusMap.infra].includes(
+            alert.status,
+          ),
       )
       .map(({ series_signature: signature }) => {
         const { suite, test, machine_platform: platform } = signature;
@@ -124,18 +126,14 @@ export default class StatusDropdown extends React.Component {
       (alert) =>
         alert.status === alertStatusMap.acknowledged ||
         alert.status === alertStatusMap.untriaged ||
-        (alert.status === alertStatusMap.reassigned && alert.summary_id !== alertSummary.id),
+        (alert.status === alertStatusMap.reassigned &&
+          alert.summary_id !== alertSummary.id),
     );
   };
 
   fileBug = async (culpritId) => {
-    const {
-      alertSummary,
-      repoModel,
-      updateViewState,
-      frameworks,
-      user,
-    } = this.props;
+    const { alertSummary, repoModel, updateViewState, frameworks, user } =
+      this.props;
     const { browsertimeAlertsExtraData, showCriticalFileBugModal } = this.state;
 
     const perfCompareURL = getPerfCompareBaseURL(
@@ -317,13 +315,8 @@ export default class StatusDropdown extends React.Component {
   }
 
   copySummary = async (isReply = false) => {
-    const {
-      alertSummary,
-      repoModel,
-      frameworks,
-      updateViewState,
-      user,
-    } = this.props;
+    const { alertSummary, repoModel, frameworks, updateViewState, user } =
+      this.props;
 
     const perfCompareURL = getPerfCompareBaseURL(
       alertSummary.repository,
@@ -375,7 +368,7 @@ export default class StatusDropdown extends React.Component {
 
     // can't access the clipboardData on event unless it's done from react's
     // onCopy, onCut or onPaste props so using this workaround
-    navigator.clipboard.writeText(commentText).then(() => { });
+    navigator.clipboard.writeText(commentText).then(() => {});
   };
 
   async getBugTemplate(framework, updateViewState) {
@@ -427,13 +420,8 @@ export default class StatusDropdown extends React.Component {
   };
 
   addComment = async (bugId) => {
-    const {
-      alertSummary,
-      repoModel,
-      updateViewState,
-      frameworks,
-      user,
-    } = this.props;
+    const { alertSummary, repoModel, updateViewState, frameworks, user } =
+      this.props;
     const { browsertimeAlertsExtraData } = this.state;
 
     const perfCompareURL = getPerfCompareBaseURL(

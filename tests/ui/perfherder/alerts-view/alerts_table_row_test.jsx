@@ -447,18 +447,18 @@ describe('graph link highlight', () => {
   });
 });
 
-test.each(['critical', 'subcritical'])(
-  'Alert row is marked out when the alert is %s',
-  async (severity) => {
-    const { findByLabelText } = alertTableRowTest({
-      alert: { ...testAlert, severity },
-    });
+test.each([
+  'critical',
+  'subcritical',
+])('Alert row is marked out when the alert is %s', async (severity) => {
+  const { findByLabelText } = alertTableRowTest({
+    alert: { ...testAlert, severity },
+  });
 
-    const row = await findByLabelText('Alert table row');
+  const row = await findByLabelText('Alert table row');
 
-    expect(row).toHaveClass('alert-row-severe');
-  },
-);
+  expect(row).toHaveClass('alert-row-severe');
+});
 
 test('Alert row is not marked out for a normal alert', async () => {
   const { findByLabelText } = alertTableRowTest({
@@ -478,20 +478,17 @@ describe('detection method and confidence', () => {
     ['high', 'High', 3],
     ['medium', 'Medium', 2],
     ['low', 'Low', 1],
-  ])(
-    'a %s confidence level is shown as chevrons',
-    async (level, text, count) => {
-      const { getByTestId } = alertTableRowTest({
-        alert: { ...testAlert, confidence_level: level },
-        tags: false,
-      });
+  ])('a %s confidence level is shown as chevrons', async (level, text, count) => {
+    const { getByTestId } = alertTableRowTest({
+      alert: { ...testAlert, confidence_level: level },
+      tags: false,
+    });
 
-      const chevrons = await waitFor(() => getByTestId('alert-confidence'));
-      expect(chevrons).toHaveAttribute('aria-label', `${text} confidence`);
-      expect(chevronCount(chevrons)).toBe(count);
-      expect(chevronCount(chevrons, 'down')).toBe(0);
-    },
-  );
+    const chevrons = await waitFor(() => getByTestId('alert-confidence'));
+    expect(chevrons).toHaveAttribute('aria-label', `${text} confidence`);
+    expect(chevronCount(chevrons)).toBe(count);
+    expect(chevronCount(chevrons, 'down')).toBe(0);
+  });
 
   test('a very low confidence level differs from a low one in shape', async () => {
     const { getByTestId } = alertTableRowTest({
@@ -506,21 +503,17 @@ describe('detection method and confidence', () => {
   });
 
   test('the t-value is only shown in the tooltip', async () => {
-    const {
-      getByTestId,
-      getByText,
-      queryByText,
-      queryByTestId,
-    } = alertTableRowTest({
-      alert: {
-        ...testAlert,
-        t_value: 7.016,
-        confidence: null,
-        confidence_level: 'high',
-        detection_methods: ['ttest'],
-      },
-      tags: false,
-    });
+    const { getByTestId, getByText, queryByText, queryByTestId } =
+      alertTableRowTest({
+        alert: {
+          ...testAlert,
+          t_value: 7.016,
+          confidence: null,
+          confidence_level: 'high',
+          detection_methods: ['ttest'],
+        },
+        tags: false,
+      });
 
     const chevrons = await waitFor(() => getByTestId('alert-confidence'));
     expect(queryByText('7.02')).not.toBeInTheDocument();
@@ -658,7 +651,9 @@ describe('detected push revision', () => {
       tags: false,
     });
 
-    expect(await waitFor(() => getByText('Failed jobs: 3'))).toBeInTheDocument();
+    expect(
+      await waitFor(() => getByText('Failed jobs: 3')),
+    ).toBeInTheDocument();
   });
 
   test('does not render the failed jobs count when nothing failed', async () => {

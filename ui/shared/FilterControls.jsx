@@ -8,10 +8,14 @@ import SimpleTooltip from './SimpleTooltip';
 import DropdownMenuItems from './DropdownMenuItems';
 import InputFilter from './InputFilter';
 
-export const createMultiSelectDropdowns = (multiSelectDropdowns, colClass = 'py-2 ps-0 pe-3') => (
+export const createMultiSelectDropdowns = (
+  multiSelectDropdowns,
+  colClass = 'py-2 ps-0 pe-3',
+) => (
   <React.Fragment>
     {multiSelectDropdowns.map((dropdown) => {
-      const { options, selectedItems, updateData, namespace, defaultLabel } = dropdown;
+      const { options, selectedItems, updateData, namespace, defaultLabel } =
+        dropdown;
       const toggleLabel =
         selectedItems.length === 0 ? defaultLabel : selectedItems.join(', ');
       return (
@@ -96,18 +100,20 @@ const FilterControls = ({
 
   return (
     <Container fluid className="my-3 px-0">
-      {!dropdownCol && (dropdownOptions.length > 0 || multiSelectDropdowns.length > 0) && (
-        <Row className="p-3 justify-content-left">
-          {createDropdowns(dropdownOptions, 'py-0 ps-0 pe-3')}
-          {createMultiSelectDropdowns(multiSelectDropdowns, 'py-0 ps-0 pe-3')}
-        </Row>
-      )}
-      {dropdownCol && (dropdownOptions.length > 0 || multiSelectDropdowns.length > 0) && (
-        <Row className="ps-3 justify-content-left">
-          {createDropdowns(dropdownOptions, 'py-2 ps-0 pe-3')}
-          {createMultiSelectDropdowns(multiSelectDropdowns, 'py-2 ps-0 pe-3')}
-        </Row>
-      )}
+      {!dropdownCol &&
+        (dropdownOptions.length > 0 || multiSelectDropdowns.length > 0) && (
+          <Row className="p-3 justify-content-left">
+            {createDropdowns(dropdownOptions, 'py-0 ps-0 pe-3')}
+            {createMultiSelectDropdowns(multiSelectDropdowns, 'py-0 ps-0 pe-3')}
+          </Row>
+        )}
+      {dropdownCol &&
+        (dropdownOptions.length > 0 || multiSelectDropdowns.length > 0) && (
+          <Row className="ps-3 justify-content-left">
+            {createDropdowns(dropdownOptions, 'py-2 ps-0 pe-3')}
+            {createMultiSelectDropdowns(multiSelectDropdowns, 'py-2 ps-0 pe-3')}
+          </Row>
+        )}
       <Row className="ps-3 justify-content-left">
         <Col className="col-2 py-2 ps-0 pe-2">
           <InputFilter

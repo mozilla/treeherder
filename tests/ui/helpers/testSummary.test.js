@@ -70,12 +70,16 @@ const lines = [
 describe('buildTestSummary', () => {
   const findTest = (summary, groupName, testName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.find(t => t.name === testName);
+      .find((g) => g.name === groupName)
+      .tests.find((t) => t.name === testName);
 
   test('pairs test_start/test_end into a single run with a duration', () => {
     const summary = buildTestSummary(lines);
-    const pass = findTest(summary, 'dom/manifest.ini', 'dom/tests/test_pass.html');
+    const pass = findTest(
+      summary,
+      'dom/manifest.ini',
+      'dom/tests/test_pass.html',
+    );
 
     expect(pass.status).toBe('PASS');
     expect(pass.success).toBe(true);
@@ -86,7 +90,11 @@ describe('buildTestSummary', () => {
 
   test('marks a test_end without `expected` as a success', () => {
     const summary = buildTestSummary(lines);
-    const fail = findTest(summary, 'dom/manifest.ini', 'dom/tests/test_fail.html');
+    const fail = findTest(
+      summary,
+      'dom/manifest.ini',
+      'dom/tests/test_fail.html',
+    );
     expect(fail.success).toBe(false);
     expect(fail.status).toBe('FAIL');
   });
@@ -94,7 +102,14 @@ describe('buildTestSummary', () => {
   test('collapses repeated start/end pairs of one test into a retried entry', () => {
     const retried = buildTestSummary([
       { action: 'test_start', time: 0, group: 'g', test: 't' },
-      { action: 'test_end', time: 10, group: 'g', test: 't', status: 'FAIL', expected: 'PASS' },
+      {
+        action: 'test_end',
+        time: 10,
+        group: 'g',
+        test: 't',
+        status: 'FAIL',
+        expected: 'PASS',
+      },
       { action: 'test_start', time: 20, group: 'g', test: 't' },
       { action: 'test_end', time: 25, group: 'g', test: 't', status: 'PASS' },
     ]);
@@ -344,13 +359,15 @@ describe('buildFailureSuggestions', () => {
     ]);
 
     const suggestions = buildFailureSuggestions(summary);
-    expect(suggestions.map(s => s.search)).toEqual([
+    expect(suggestions.map((s) => s.search)).toEqual([
       'TEST-UNEXPECTED-FAIL | browser_all.js | there should be no unreferenced files - Got 1, expected +0',
       'TEST-UNEXPECTED-FAIL | browser_all.js | file only referenced from unreferenced files',
       'TEST-UNEXPECTED-FAIL | browser_all.js | finished',
     ]);
     // Both lines point at the same test path for bug matching / path filtering.
-    expect(suggestions.every(s => s.path_end === 'browser_all.js')).toBe(true);
+    expect(suggestions.every((s) => s.path_end === 'browser_all.js')).toBe(
+      true,
+    );
   });
 
   test('uses the subtest messages a failing xpcshell test replays after its end', () => {
@@ -401,12 +418,12 @@ describe('buildFailureSuggestions', () => {
     ]);
 
     const suggestions = buildFailureSuggestions(summary);
-    expect(suggestions.map(s => s.search)).toEqual([
+    expect(suggestions.map((s) => s.search)).toEqual([
       'TEST-UNEXPECTED-FAIL | netwerk/test/unit/test_retry.js | test_intentional_failure - Intentional failure - false == true',
       'TEST-UNEXPECTED-FAIL | netwerk/test/unit/test_retry.js | profile uploaded in profile_test_retry.js.json',
     ]);
     // Each line links to its own status, recorded before the test_end.
-    expect(suggestions.map(s => s.logTarget.time)).toEqual([8, 9]);
+    expect(suggestions.map((s) => s.logTarget.time)).toEqual([8, 9]);
     // The test stays filed under its manifest, not the replay group.
     const [group] = summary.groups;
     expect(group.name).toBe('netwerk/test/unit/xpcshell.toml');
@@ -481,7 +498,7 @@ describe('buildFailureSuggestions', () => {
     expect(buildFailureSuggestions(summary)).toEqual([]);
     const [test] = summary.groups[0].tests;
     expect(test.retried).toBe(true);
-    expect(test.results.map(result => result.success)).toEqual([true, true]);
+    expect(test.results.map((result) => result.success)).toEqual([true, true]);
     expect(summary.counts).toMatchObject({ total: 1, passed: 1, failed: 0 });
   });
 
@@ -526,9 +543,9 @@ describe('buildFailureSuggestions', () => {
       },
     ]);
 
-    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual([
-      'TEST-UNEXPECTED-FAIL | test_fail.js | boom',
-    ]);
+    expect(buildFailureSuggestions(summary).map((line) => line.search)).toEqual(
+      ['TEST-UNEXPECTED-FAIL | test_fail.js | boom'],
+    );
     expect(summary.counts).toMatchObject({ total: 1, passed: 0, failed: 1 });
   });
 
@@ -591,15 +608,15 @@ describe('buildFailureSuggestions', () => {
     ]);
 
     const suggestions = buildFailureSuggestions(summary);
-    expect(suggestions.map(s => s.search)).toEqual([
+    expect(suggestions.map((s) => s.search)).toEqual([
       `TEST-UNEXPECTED-FAIL | ${testPath} | Shutdown - leaked window until shutdown [url = chrome://browser/content/browser.xhtml]`,
       `TEST-UNEXPECTED-FAIL | ${testPath} | Shutdown - leaked 1 window(s) until shutdown [url = about:blank]`,
     ]);
     // Each line links to its own status, not the test_end.
-    expect(suggestions.map(s => s.logTarget.time)).toEqual([31, 32]);
+    expect(suggestions.map((s) => s.logTarget.time)).toEqual([31, 32]);
     expect(summary.realFailCounts).toEqual({ FAIL: 1 });
     // The test stays filed under its manifest, not the retry group.
-    expect(summary.groups.map(g => g.name)).toEqual([manifest]);
+    expect(summary.groups.map((g) => g.name)).toEqual([manifest]);
     const [entry] = summary.groups[0].tests;
     expect(entry.status).toBe('FAIL');
     expect(entry.success).toBe(false);
@@ -643,11 +660,11 @@ describe('buildFailureSuggestions', () => {
       },
     ]);
 
-    expect(buildFailureSuggestions(summary).map(s => s.search)).toEqual([
+    expect(buildFailureSuggestions(summary).map((s) => s.search)).toEqual([
       'TEST-UNEXPECTED-FAIL | browser_leaks.js | Shutdown - leaked 1 docShell(s) until shutdown',
     ]);
     const byName = Object.fromEntries(
-      summary.groups[0].tests.map(t => [t.name, t]),
+      summary.groups[0].tests.map((t) => [t.name, t]),
     );
     expect(byName['browser_leaks.js'].status).toBe('FAIL');
     expect(byName['browser_clean.js'].success).toBe(true);
@@ -677,8 +694,7 @@ describe('buildFailureSuggestions', () => {
 });
 
 describe('matchBugSuggestions', () => {
-  const buildFailures = () =>
-    buildFailureSuggestions(buildTestSummary(lines));
+  const buildFailures = () => buildFailureSuggestions(buildTestSummary(lines));
 
   test('attaches bugs whose path_end matches a failing test', () => {
     const bugSuggestions = [
@@ -693,7 +709,7 @@ describe('matchBugSuggestions', () => {
 
     const failures = matchBugSuggestions(buildFailures(), bugSuggestions);
     const failed = failures.find(
-      s => s.path_end === 'dom/tests/test_fail.html',
+      (s) => s.path_end === 'dom/tests/test_fail.html',
     );
 
     expect(failed.bugs.open_recent).toHaveLength(1);
@@ -701,7 +717,7 @@ describe('matchBugSuggestions', () => {
     expect(failed.showBugSuggestions).toBe(true);
 
     const unmatched = failures.find(
-      s => s.path_end === 'layout/tests/test_other.html',
+      (s) => s.path_end === 'layout/tests/test_other.html',
     );
     expect(unmatched.bugs.open_recent).toHaveLength(0);
     expect(unmatched.showBugSuggestions).toBe(false);
@@ -717,7 +733,7 @@ describe('matchBugSuggestions', () => {
 
     const failures = matchBugSuggestions(buildFailures(), bugSuggestions);
     const failed = failures.find(
-      s => s.path_end === 'dom/tests/test_fail.html',
+      (s) => s.path_end === 'dom/tests/test_fail.html',
     );
     expect(failed.bugs.open_recent).toHaveLength(1);
   });
@@ -742,15 +758,15 @@ describe('matchBugSuggestions', () => {
 
     const failures = matchBugSuggestions(buildFailures(), bugSuggestions);
     const failed = failures.find(
-      s => s.path_end === 'dom/tests/test_fail.html',
+      (s) => s.path_end === 'dom/tests/test_fail.html',
     );
-    expect(failed.bugs.open_recent.map(b => b.id)).toEqual([1, 2]);
+    expect(failed.bugs.open_recent.map((b) => b.id)).toEqual([1, 2]);
   });
 
   test('returns decorated suggestions even with no bug suggestions', () => {
     const failures = matchBugSuggestions(buildFailures(), []);
     expect(failures).toHaveLength(2);
-    failures.forEach(s => {
+    failures.forEach((s) => {
       expect(s.showBugSuggestions).toBe(false);
       expect(s.valid_open_recent).toBe(false);
     });
@@ -824,7 +840,7 @@ describe('matchBugSuggestions', () => {
         },
       ]);
       const failed = failures.find(
-        s => s.path_end === 'dom/tests/test_fail.html',
+        (s) => s.path_end === 'dom/tests/test_fail.html',
       );
 
       expect(failed.failure_new_in_rev).toBe(true);
@@ -843,7 +859,7 @@ describe('matchBugSuggestions', () => {
         },
       ]);
       const failed = failures.find(
-        s => s.path_end === 'dom/tests/test_fail.html',
+        (s) => s.path_end === 'dom/tests/test_fail.html',
       );
 
       expect(failed.failure_new_in_rev).toBe(false);
@@ -853,7 +869,7 @@ describe('matchBugSuggestions', () => {
     test('copies them onto every line of a multi-message test', () => {
       const summary = buildTestSummary([
         { action: 'test_start', time: 0, group: 'g', test: 'browser_all.js' },
-        ...['first failure', 'second failure'].map(message => ({
+        ...['first failure', 'second failure'].map((message) => ({
           action: 'test_status',
           time: 3,
           group: 'g',
@@ -884,7 +900,7 @@ describe('matchBugSuggestions', () => {
 
       // Only the second line is new, though the first one carries the bugs;
       // the test_end's own line ("expected PASS") is neither.
-      expect(failures.map(s => s.failure_new_in_rev)).toEqual([
+      expect(failures.map((s) => s.failure_new_in_rev)).toEqual([
         false,
         true,
         false,
@@ -896,10 +912,13 @@ describe('matchBugSuggestions', () => {
     const classic = (search, pathEnd, bugId) => ({
       search,
       path_end: pathEnd,
-      bugs: { open_recent: [{ id: bugId, internal_id: bugId }], all_others: [] },
+      bugs: {
+        open_recent: [{ id: bugId, internal_id: bugId }],
+        all_others: [],
+      },
     });
-    const bugIdsOf = failures =>
-      failures.map(s => s.bugs.open_recent.map(b => b.id));
+    const bugIdsOf = (failures) =>
+      failures.map((s) => s.bugs.open_recent.map((b) => b.id));
 
     const group = 'dom/manifest.ini';
     // A process whose log had no leak total line.
@@ -933,15 +952,15 @@ describe('matchBugSuggestions', () => {
         classic(lsanLine, null, 2),
       ]);
 
-      expect(failures.map(s => s.search)).toEqual([totalLine, lsanLine]);
-      expect(failures.map(s => s.path_end)).toEqual([null, null]);
+      expect(failures.map((s) => s.search)).toEqual([totalLine, lsanLine]);
+      expect(failures.map((s) => s.path_end)).toEqual([null, null]);
       expect(bugIdsOf(failures)).toEqual([[1], [2]]);
-      expect(failures.every(s => s.showBugSuggestions)).toBe(true);
+      expect(failures.every((s) => s.showBugSuggestions)).toBe(true);
     });
 
     test('give their bugs to that line only, not to every line of its path', () => {
       // The leakcheck line of every process has the path "leakcheck".
-      const line = process =>
+      const line = (process) =>
         `TEST-UNEXPECTED-FAIL | leakcheck | ${process} missing output line for total leaks!`;
       const summary = buildTestSummary([
         { action: 'group_start', time: 1, name: group },
@@ -954,8 +973,14 @@ describe('matchBugSuggestions', () => {
         classic(line('default'), 'leakcheck', 2),
       ]);
 
-      expect(failures.map(s => s.search)).toEqual([line('tab'), line('default')]);
-      expect(failures.map(s => s.path_end)).toEqual(['leakcheck', 'leakcheck']);
+      expect(failures.map((s) => s.search)).toEqual([
+        line('tab'),
+        line('default'),
+      ]);
+      expect(failures.map((s) => s.path_end)).toEqual([
+        'leakcheck',
+        'leakcheck',
+      ]);
       expect(bugIdsOf(failures)).toEqual([[1], [2]]);
     });
 
@@ -973,16 +998,16 @@ describe('matchBugSuggestions', () => {
         ),
       ]);
       const failed = failures.find(
-        s => s.path_end === 'dom/tests/test_fail.html',
+        (s) => s.path_end === 'dom/tests/test_fail.html',
       );
 
-      expect(failed.bugs.open_recent.map(b => b.id)).toEqual([1, 2]);
+      expect(failed.bugs.open_recent.map((b) => b.id)).toEqual([1, 2]);
     });
 
     test('give the first line of a test the bugs of its other lines', () => {
       const summary = buildTestSummary([
         { action: 'test_start', time: 0, group: 'g', test: 'browser_all.js' },
-        ...['first failure', 'second failure'].map(message => ({
+        ...['first failure', 'second failure'].map((message) => ({
           action: 'test_status',
           time: 3,
           group: 'g',
@@ -1060,7 +1085,7 @@ describe('bug suggestions for lines the classic list lacks', () => {
       ),
       [],
     );
-  const bug = id => ({ id, internal_id: id, summary: `bug ${id}` });
+  const bug = (id) => ({ id, internal_id: id, summary: `bug ${id}` });
   const result = (overrides = {}) => ({
     counter: 2,
     failure_new_in_rev: false,
@@ -1078,7 +1103,7 @@ describe('bug suggestions for lines the classic list lacks', () => {
 
     test('leaves out the lines the classic list holds, however spaced', () => {
       const failures = buildFailureSuggestions(buildTestSummary(lines));
-      const [failLine, timeoutLine] = failures.map(s => s.search);
+      const [failLine, timeoutLine] = failures.map((s) => s.search);
 
       expect(
         linesWithoutClassicMatch(failures, [
@@ -1088,7 +1113,7 @@ describe('bug suggestions for lines the classic list lacks', () => {
       expect(
         linesWithoutClassicMatch(
           failures,
-          failures.map(s => ({ search: s.search })),
+          failures.map((s) => ({ search: s.search })),
         ),
       ).toEqual([]);
     });
@@ -1138,7 +1163,7 @@ describe('bug suggestions for lines the classic list lacks', () => {
         ]),
       );
 
-      expect(completed.map(s => s.search)).toEqual([
+      expect(completed.map((s) => s.search)).toEqual([
         windowLine,
         cacheLine,
         cacheLine,
@@ -1183,14 +1208,14 @@ describe('bug suggestions for lines the classic list lacks', () => {
         ]),
       );
 
-      expect(completed.bugs.open_recent.map(b => b.id)).toEqual([1, 3]);
+      expect(completed.bugs.open_recent.map((b) => b.id)).toEqual([1, 3]);
       expect(completed.counter).toBe(2);
     });
 
     test('gives the bugs to the first line of a test only', () => {
       const summary = buildTestSummary([
         { action: 'test_start', time: 0, group: 'g', test: 'browser_all.js' },
-        ...['first failure', 'second failure'].map(message => ({
+        ...['first failure', 'second failure'].map((message) => ({
           action: 'test_status',
           time: 3,
           group: 'g',
@@ -1214,7 +1239,7 @@ describe('bug suggestions for lines the classic list lacks', () => {
         [],
       );
       const results = new Map(
-        failures.map(s => [
+        failures.map((s) => [
           s.search,
           result({
             counter: 0,
@@ -1225,10 +1250,10 @@ describe('bug suggestions for lines the classic list lacks', () => {
 
       const completed = withLineBugSuggestions(failures, results);
 
-      expect(completed.map(s => s.bugs.open_recent.length)).toEqual([
+      expect(completed.map((s) => s.bugs.open_recent.length)).toEqual([
         1, 0, 0,
       ]);
-      expect(completed.map(s => s.counter)).toEqual([0, 0, 0]);
+      expect(completed.map((s) => s.counter)).toEqual([0, 0, 0]);
     });
 
     test('leaves its inputs untouched', () => {
@@ -1266,7 +1291,12 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
   const summaryLines = [
     { action: 'suite_start', time: 0, name: 'mochitest-browser' },
     { action: 'group_start', time: 1, name: group },
-    { action: 'test_start', time: 2, group, test: 'netwerk/test/browser/browser_test_offline_tab.js' },
+    {
+      action: 'test_start',
+      time: 2,
+      group,
+      test: 'netwerk/test/browser/browser_test_offline_tab.js',
+    },
     {
       action: 'test_end',
       time: 5,
@@ -1283,15 +1313,15 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
 
   const harnessEntries = (summary, groupName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.filter(t => t.harness);
+      .find((g) => g.name === groupName)
+      .tests.filter((t) => t.harness);
 
   test('files each line as its own ERROR entry under the open group', () => {
     const summary = buildTestSummary(summaryLines);
     const entries = harnessEntries(summary, group);
 
     expect(entries).toHaveLength(2);
-    expect(entries.map(e => e.name)).toEqual([
+    expect(entries.map((e) => e.name)).toEqual([
       'LeakSanitizer leak at Alloc, nsTSubstring, nsTSubstring, Append',
       'LeakSanitizer leak at nsTimer, nsTimer::WithEventTarget, NS_NewTimer, NS_NewTimer',
     ]);
@@ -1313,12 +1343,22 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
   test('does not collapse identical lines into one retried entry', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 0, name: 'g' },
-      { action: 'log', time: 1, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)' },
-      { action: 'log', time: 2, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)' },
+      {
+        action: 'log',
+        time: 1,
+        level: 'ERROR',
+        message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)',
+      },
+      {
+        action: 'log',
+        time: 2,
+        level: 'ERROR',
+        message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)',
+      },
     ]);
     const entries = harnessEntries(summary, 'g');
     expect(entries).toHaveLength(2);
-    expect(entries.every(e => e.retried === false)).toBe(true);
+    expect(entries.every((e) => e.retried === false)).toBe(true);
   });
 
   test('ignores log lines that are not failures', () => {
@@ -1327,7 +1367,12 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
       { action: 'log', time: 1, level: 'INFO', message: 'TEST-INFO | noise' },
       { action: 'log', time: 2, level: 'WARNING', message: 'careful' },
       { action: 'log', time: 3, level: 'ERROR' },
-      { action: 'log', time: 4, level: 'CRITICAL', message: 'TEST-UNEXPECTED-FAIL | leakcheck | 12 bytes leaked (nsBar)' },
+      {
+        action: 'log',
+        time: 4,
+        level: 'CRITICAL',
+        message: 'TEST-UNEXPECTED-FAIL | leakcheck | 12 bytes leaked (nsBar)',
+      },
     ]);
     const entries = harnessEntries(summary, 'g');
     expect(entries).toHaveLength(1);
@@ -1340,8 +1385,20 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 0, name: 'a/browser.toml' },
       { action: 'group_end', time: 1, name: 'a/browser.toml' },
-      { action: 'log', time: 2, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | LeakSanitizer leak at X | a/browser.toml' },
-      { action: 'log', time: 3, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | Shutdown | Main app process exited abnormally' },
+      {
+        action: 'log',
+        time: 2,
+        level: 'ERROR',
+        message:
+          'TEST-UNEXPECTED-FAIL | LeakSanitizer leak at X | a/browser.toml',
+      },
+      {
+        action: 'log',
+        time: 3,
+        level: 'ERROR',
+        message:
+          'TEST-UNEXPECTED-FAIL | Shutdown | Main app process exited abnormally',
+      },
     ]);
     expect(harnessEntries(summary, 'a/browser.toml')).toHaveLength(1);
     expect(harnessEntries(summary, NO_GROUP)).toHaveLength(1);
@@ -1350,11 +1407,23 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
   test('names the entry after the message when the line has no path token', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 0, name: 'g' },
-      { action: 'log', time: 1, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)' },
-      { action: 'log', time: 2, level: 'ERROR', message: 'Automation Error: mozprocess timed out' },
+      {
+        action: 'log',
+        time: 1,
+        level: 'ERROR',
+        message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)',
+      },
+      {
+        action: 'log',
+        time: 2,
+        level: 'ERROR',
+        message: 'Automation Error: mozprocess timed out',
+      },
     ]);
     const [leak, timeout] = harnessEntries(summary, 'g');
-    expect(leak.name).toBe('TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)');
+    expect(leak.name).toBe(
+      'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)',
+    );
     expect(leak.pathEnd).toBe(null);
     expect(timeout.name).toBe('Automation Error: mozprocess timed out');
     expect(timeout.pathEnd).toBe(null);
@@ -1364,25 +1433,43 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
     const suggestions = buildFailureSuggestions(buildTestSummary(summaryLines));
 
     expect(suggestions).toHaveLength(2);
-    expect(suggestions.map(s => s.search)).toEqual(leakLines);
-    expect(suggestions.map(s => s.path_end)).toEqual([
+    expect(suggestions.map((s) => s.search)).toEqual(leakLines);
+    expect(suggestions.map((s) => s.path_end)).toEqual([
       'LeakSanitizer leak at Alloc, nsTSubstring, nsTSubstring, Append',
       'LeakSanitizer leak at nsTimer, nsTimer::WithEventTarget, NS_NewTimer, NS_NewTimer',
     ]);
-    expect(suggestions.every(s => s.primary)).toBe(true);
+    expect(suggestions.every((s) => s.primary)).toBe(true);
   });
 
   test('derives path_end the way the backend does for crash and leakcheck lines', () => {
     const suggestions = buildFailureSuggestions(
       buildTestSummary([
         { action: 'group_start', time: 0, name: 'g' },
-        { action: 'log', time: 1, level: 'ERROR', message: 'PROCESS-CRASH | application crashed [@ mozalloc_abort] | dom/tests/test_x.html' },
-        { action: 'log', time: 2, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)' },
-        { action: 'log', time: 3, level: 'ERROR', message: 'TEST-UNEXPECTED-FAIL | layout\\reftests\\a.html == layout\\reftests\\a-ref.html | image comparison' },
+        {
+          action: 'log',
+          time: 1,
+          level: 'ERROR',
+          message:
+            'PROCESS-CRASH | application crashed [@ mozalloc_abort] | dom/tests/test_x.html',
+        },
+        {
+          action: 'log',
+          time: 2,
+          level: 'ERROR',
+          message:
+            'TEST-UNEXPECTED-FAIL | leakcheck | 1288 bytes leaked (nsFoo)',
+        },
+        {
+          action: 'log',
+          time: 3,
+          level: 'ERROR',
+          message:
+            'TEST-UNEXPECTED-FAIL | layout\\reftests\\a.html == layout\\reftests\\a-ref.html | image comparison',
+        },
       ]),
     );
 
-    expect(suggestions.map(s => s.path_end)).toEqual([
+    expect(suggestions.map((s) => s.path_end)).toEqual([
       'dom/tests/test_x.html',
       null,
       'layout/reftests/a.html',
@@ -1393,8 +1480,12 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
     const bugSuggestions = [
       {
         search: leakLines[0],
-        path_end: 'LeakSanitizer leak at Alloc, nsTSubstring, nsTSubstring, Append',
-        bugs: { open_recent: [], all_others: [{ id: 1979140, internal_id: 42 }] },
+        path_end:
+          'LeakSanitizer leak at Alloc, nsTSubstring, nsTSubstring, Append',
+        bugs: {
+          open_recent: [],
+          all_others: [{ id: 1979140, internal_id: 42 }],
+        },
       },
     ];
     const failures = matchBugSuggestions(
@@ -1402,7 +1493,7 @@ describe('harness failures (ERROR/CRITICAL log lines)', () => {
       bugSuggestions,
     );
 
-    expect(failures[0].bugs.all_others.map(b => b.id)).toEqual([1979140]);
+    expect(failures[0].bugs.all_others.map((b) => b.id)).toEqual([1979140]);
     expect(failures[0].showBugSuggestions).toBe(true);
     expect(failures[1].bugs.all_others).toHaveLength(0);
     expect(failures[1].showBugSuggestions).toBe(false);
@@ -1440,7 +1531,7 @@ describe('the stack of a harness failure (log records)', () => {
   ];
 
   const harnessEntries = (summary) =>
-    summary.groups.find(g => g.name === group).tests.filter(t => t.harness);
+    summary.groups.find((g) => g.name === group).tests.filter((t) => t.harness);
 
   test('shows the stack over the message, not as lines of its own', () => {
     const summary = buildTestSummary(summaryLines);
@@ -1470,8 +1561,8 @@ describe('the stack of a harness failure (log records)', () => {
     ]);
     const suggestions = buildFailureSuggestions(summary);
 
-    expect(suggestions.map(s => s.search)).toEqual([message, 'second line']);
-    expect(suggestions.map(s => s.stack)).toEqual([
+    expect(suggestions.map((s) => s.search)).toEqual([message, 'second line']);
+    expect(suggestions.map((s) => s.stack)).toEqual([
       frames.join('\n'),
       undefined,
     ]);
@@ -1500,7 +1591,7 @@ describe('the stack of a harness failure (log records)', () => {
   });
 
   test('shows no stack for a value that is not one', () => {
-    [{ function: 'run_test' }, 42, '', '\n'].forEach(stack => {
+    [{ function: 'run_test' }, 42, '', '\n'].forEach((stack) => {
       const [suggestion] = buildFailureSuggestions(
         buildTestSummary([summaryLines[0], logRecord(stack)]),
       );
@@ -1528,7 +1619,7 @@ describe('the stack of a harness failure (log records)', () => {
   test('matches the classic summary of the same job', () => {
     // The job's /bug_suggestions/ for these lines.
     const classic = [message, ...frames, '23:21:05    ERROR -'].map(
-      search => ({
+      (search) => ({
         search,
         path_end: null,
         bugs: { open_recent: [], all_others: [] },
@@ -1549,8 +1640,8 @@ describe('the stack of a harness failure (log records)', () => {
 
 describe('the stack shown over a failure line', () => {
   const testPath = 'dom/tests/test_fail.html';
-  const stackOf = name => `${name}@${testPath}:10:3\n@${testPath}:20:1\n`;
-  const shownStackOf = name => `${name}@${testPath}:10:3\n@${testPath}:20:1`;
+  const stackOf = (name) => `${name}@${testPath}:10:3\n@${testPath}:20:1\n`;
+  const shownStackOf = (name) => `${name}@${testPath}:10:3\n@${testPath}:20:1`;
   const subtestStatus = (time, subtest, stack) => ({
     action: 'test_status',
     time,
@@ -1561,7 +1652,7 @@ describe('the stack shown over a failure line', () => {
     message: 'false == true',
     stack,
   });
-  const testRun = statuses => [
+  const testRun = (statuses) => [
     { action: 'test_start', time: 1, group: 'g', test: testPath },
     ...statuses,
     {
@@ -1575,10 +1666,10 @@ describe('the stack shown over a failure line', () => {
       stack: stackOf('end'),
     },
   ];
-  const suggestionsOf = summaryLines =>
+  const suggestionsOf = (summaryLines) =>
     buildFailureSuggestions(buildTestSummary(summaryLines));
-  const stacksOf = summaryLines =>
-    suggestionsOf(summaryLines).map(s => s.stack);
+  const stacksOf = (summaryLines) =>
+    suggestionsOf(summaryLines).map((s) => s.stack);
 
   test('gives each failure of a test the stack of its own record', () => {
     const stacks = stacksOf(
@@ -1625,7 +1716,7 @@ describe('the stack shown over a failure line', () => {
     const suggestions = suggestionsOf(
       testRun([subtestStatus(2, 'first', stackOf('first'))]),
     );
-    const classic = suggestions.map(s => ({
+    const classic = suggestions.map((s) => ({
       search: s.search,
       path_end: testPath,
       bugs: { open_recent: [], all_others: [] },
@@ -1699,9 +1790,12 @@ describe('the stack shown over a failure line', () => {
 });
 
 describe('UBSan reports (ubsan_error records)', () => {
-  const group = 'toolkit/components/ml/tests/browser_models/browser_models.toml';
-  const testPath = 'toolkit/components/ml/tests/browser_models/browser_ml_smollm2_chat.js';
-  const file = '/builds/worker/checkouts/gecko/third_party/llama.cpp/ggml/src/ggml-c.c';
+  const group =
+    'toolkit/components/ml/tests/browser_models/browser_models.toml';
+  const testPath =
+    'toolkit/components/ml/tests/browser_models/browser_ml_smollm2_chat.js';
+  const file =
+    '/builds/worker/checkouts/gecko/third_party/llama.cpp/ggml/src/ggml-c.c';
   const report = {
     action: 'ubsan_error',
     time: 3,
@@ -1726,8 +1820,8 @@ describe('UBSan reports (ubsan_error records)', () => {
 
   const harnessEntries = (summary, groupName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.filter(t => t.harness);
+      .find((g) => g.name === groupName)
+      .tests.filter((t) => t.harness);
 
   test("files a report as its own failure under the running test's group", () => {
     const summary = buildTestSummary(summaryLines);
@@ -1766,12 +1860,18 @@ describe('UBSan reports (ubsan_error records)', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 1, name: 'g' },
       { ...report, file: '/src/a.c', lineno: 12, column: undefined },
-      { action: 'ubsan_error', time: 4, kind: 'pointer-overflow', message: 'division by zero', test: 'b.js' },
+      {
+        action: 'ubsan_error',
+        time: 4,
+        kind: 'pointer-overflow',
+        message: 'division by zero',
+        test: 'b.js',
+      },
     ]);
     const entries = harnessEntries(summary, 'g');
 
     expect(entries).toHaveLength(2);
-    expect(entries.every(e => e.retried === false)).toBe(true);
+    expect(entries.every((e) => e.retried === false)).toBe(true);
     expect(entries[0].results[0].message).toBe(
       `UndefinedBehaviorSanitizer | ${testPath} | applying non-zero offset 96 to null pointer at /src/a.c:12`,
     );
@@ -1789,7 +1889,12 @@ describe('UBSan reports (ubsan_error records)', () => {
   test('ignores a report with no message', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 1, name: 'g' },
-      { action: 'ubsan_error', time: 2, kind: 'undefined-behavior', test: testPath },
+      {
+        action: 'ubsan_error',
+        time: 2,
+        kind: 'undefined-behavior',
+        test: testPath,
+      },
     ]);
 
     expect(summary.groups).toEqual([]);
@@ -1865,15 +1970,21 @@ describe('leak totals (mozleak_total records)', () => {
   const summaryLines = [
     { action: 'group_start', time: 1, name: group },
     { action: 'test_start', time: 2, group, test: 'browser_a.js' },
-    { action: 'test_end', time: 4, group, test: 'browser_a.js', status: 'PASS' },
+    {
+      action: 'test_end',
+      time: 4,
+      group,
+      test: 'browser_a.js',
+      status: 'PASS',
+    },
     total,
     { action: 'group_end', time: 6, name: group },
   ];
 
   const harnessEntries = (summary, groupName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.filter(t => t.harness);
+      .find((g) => g.name === groupName)
+      .tests.filter((t) => t.harness);
 
   test('files a failing total as the classic line under the manifest it is scoped to', () => {
     const summary = buildTestSummary(summaryLines);
@@ -1896,9 +2007,9 @@ describe('leak totals (mozleak_total records)', () => {
     const summary = buildTestSummary([...summaryLines, { ...total, time: 7 }]);
     const failures = buildFailureSuggestions(summary);
 
-    expect(failures.map(f => f.search)).toEqual([classicLine, classicLine]);
-    expect(failures.every(f => f.path_end === null)).toBe(true);
-    const classic = [classicLine, classicLine].map(search => ({
+    expect(failures.map((f) => f.search)).toEqual([classicLine, classicLine]);
+    expect(failures.every((f) => f.path_end === null)).toBe(true);
+    const classic = [classicLine, classicLine].map((search) => ({
       search,
       path_end: null,
       bugs: { open_recent: [], all_others: [] },
@@ -1915,7 +2026,7 @@ describe('leak totals (mozleak_total records)', () => {
     ]);
 
     expect(
-      harnessEntries(summary, group).map(e => e.results[0].message),
+      harnessEntries(summary, group).map((e) => e.results[0].message),
     ).toEqual([
       'TEST-UNEXPECTED-FAIL | leakcheck | default 856 bytes leaked (A, B)',
       'TEST-UNEXPECTED-FAIL | leakcheck | default 856 bytes leaked (A, B, C, D, E)',
@@ -1927,12 +2038,24 @@ describe('leak totals (mozleak_total records)', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 1, name: group },
       { ...total, process: 'tab', bytes: null, objects: [] },
-      { ...total, process: 'gpu', bytes: null, objects: [], ignore_missing: true },
-      { ...total, process: 'rdd', bytes: null, objects: [], induced_crash: true },
+      {
+        ...total,
+        process: 'gpu',
+        bytes: null,
+        objects: [],
+        ignore_missing: true,
+      },
+      {
+        ...total,
+        process: 'rdd',
+        bytes: null,
+        objects: [],
+        induced_crash: true,
+      },
     ]);
 
     expect(
-      harnessEntries(summary, group).map(e => e.results[0].message),
+      harnessEntries(summary, group).map((e) => e.results[0].message),
     ).toEqual([
       'TEST-UNEXPECTED-FAIL | leakcheck | tab missing output line for total leaks!',
     ]);
@@ -2023,14 +2146,14 @@ describe('LeakSanitizer reports (lsan_summary and lsan_leak records)', () => {
 
   const harnessEntries = (summary, groupName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.filter(t => t.harness);
+      .find((g) => g.name === groupName)
+      .tests.filter((t) => t.harness);
 
   test('files the SUMMARY line and each leak as the classic lines', () => {
     const summary = buildTestSummary(summaryLines);
     const entries = harnessEntries(summary, group);
 
-    expect(entries.map(e => e.results[0].message)).toEqual([
+    expect(entries.map((e) => e.results[0].message)).toEqual([
       summaryClassic,
       ensureClassic,
       thenClassic,
@@ -2038,13 +2161,13 @@ describe('LeakSanitizer reports (lsan_summary and lsan_leak records)', () => {
       ensureLog,
       thenLog,
     ]);
-    expect(entries.map(e => e.pathEnd).slice(0, 4)).toEqual([
+    expect(entries.map((e) => e.pathEnd).slice(0, 4)).toEqual([
       'LeakSanitizer',
       null,
       null,
       null,
     ]);
-    expect(entries.every(e => e.status === HARNESS_STATUS)).toBe(true);
+    expect(entries.every((e) => e.status === HARNESS_STATUS)).toBe(true);
     expect(entries[0].results[0].logTime).toBe(3);
     // The test that ran in that browser still passed: a leak is not a test.
     expect(summary.counts).toMatchObject({ total: 1, PASS: 1, ERROR: 0 });
@@ -2111,9 +2234,12 @@ describe('crashes (crash records)', () => {
   const classicLine = `PROCESS-CRASH | ${minidumpName} | ${reason} [${signature}] | ${testPath}`;
   // The line TbplFormatter printed, trailing space included.
   const printed = `${classicLine} `;
-  const crashFailures = records =>
+  const crashFailures = (records) =>
     buildFailureSuggestions(
-      buildTestSummary([{ action: 'group_start', time: 1, name: 'g' }, ...records]),
+      buildTestSummary([
+        { action: 'group_start', time: 1, name: 'g' },
+        ...records,
+      ]),
     );
 
   test('shows the PROCESS-CRASH line with its minidump name, linked by the text the log holds', () => {
@@ -2126,7 +2252,7 @@ describe('crashes (crash records)', () => {
       testPath,
       `${reason} [${signature}] | ${testPath}`,
     ]);
-    failure.logTarget.texts.forEach(text => expect(printed).toContain(text));
+    failure.logTarget.texts.forEach((text) => expect(printed).toContain(text));
   });
 
   test('shows the crash of an older artifact without a minidump name', () => {
@@ -2149,7 +2275,7 @@ describe('crashes (crash records)', () => {
       testPath,
       `${reason} [${signature}] | ${testPath}`,
     ]);
-    failure.logTarget.texts.forEach(text => expect(printed).toContain(text));
+    failure.logTarget.texts.forEach((text) => expect(printed).toContain(text));
   });
 
   test('cleans the line as the classic summary does and drops its console copy', () => {
@@ -2170,18 +2296,15 @@ describe('crashes (crash records)', () => {
       process_type: 'main',
       reason: abortReason,
     };
-    const [failure] = matchBugSuggestions(
-      crashFailures([abortCrash]),
-      [
-        {
-          search: cleaned,
-          path_end: `[Parent X, Y Thread] ###!!! ABORT: file test_bug476919.js:1 [${abortSignature}]`,
-          counter: 3,
-          failure_new_in_rev: true,
-          bugs: { open_recent: [], all_others: [] },
-        },
-      ],
-    );
+    const [failure] = matchBugSuggestions(crashFailures([abortCrash]), [
+      {
+        search: cleaned,
+        path_end: `[Parent X, Y Thread] ###!!! ABORT: file test_bug476919.js:1 [${abortSignature}]`,
+        counter: 3,
+        failure_new_in_rev: true,
+        bugs: { open_recent: [], all_others: [] },
+      },
+    ]);
 
     expect(failure.search).toBe(cleaned);
     expect(failure.classicLine).toBe(cleaned);
@@ -2234,7 +2357,12 @@ describe('crashes (crash records)', () => {
   });
 
   test('drops the console line of the crash it repeats', () => {
-    const consoleLine = { action: 'error_line', time: 3, level: 'INFO', message: printed };
+    const consoleLine = {
+      action: 'error_line',
+      time: 3,
+      level: 'INFO',
+      message: printed,
+    };
 
     expect(crashFailures([crash, consoleLine])).toEqual(crashFailures([crash]));
   });
@@ -2302,7 +2430,7 @@ describe('console lines (error_line records)', () => {
   });
   // The image comparison report assertSnapshots() logs at INFO level, which
   // mozharness raises to ERROR: no other record holds it.
-  const reportLines = time => [
+  const reportLines = (time) => [
     errorLine(time, reftestLine),
     errorLine(time, image1),
     errorLine(time, image2),
@@ -2332,27 +2460,31 @@ describe('console lines (error_line records)', () => {
       expected: 'PASS',
       message: 'Finished in 468ms',
     },
-    errorLine(7, `TEST-UNEXPECTED-FAIL | ${testPath} | Finished in 468ms`, 'INFO'),
+    errorLine(
+      7,
+      `TEST-UNEXPECTED-FAIL | ${testPath} | Finished in 468ms`,
+      'INFO',
+    ),
     { action: 'group_end', time: 8, name: group },
   ];
-  const withoutConsoleLines = records =>
-    records.filter(record => record.action !== 'error_line');
+  const withoutConsoleLines = (records) =>
+    records.filter((record) => record.action !== 'error_line');
 
   const harnessEntries = (summary, groupName) =>
     summary.groups
-      .find(g => g.name === groupName)
-      .tests.filter(t => t.harness);
+      .find((g) => g.name === groupName)
+      .tests.filter((t) => t.harness);
 
   test('files the lines no record holds under the group of the test', () => {
     const summary = buildTestSummary(summaryLines);
     const entries = harnessEntries(summary, group);
 
-    expect(entries.map(e => e.results[0].message)).toEqual([
+    expect(entries.map((e) => e.results[0].message)).toEqual([
       reftestLine,
       image1,
       image2,
     ]);
-    entries.forEach(entry => {
+    entries.forEach((entry) => {
       expect(entry.status).toBe(HARNESS_STATUS);
       expect(entry.results[0].logTime).toBe(5);
     });
@@ -2362,7 +2494,7 @@ describe('console lines (error_line records)', () => {
 
   test('drops the lines repeating a failing test result', () => {
     const covered = summaryLines.filter(
-      record => !reportLines(5).some(r => r.message === record.message),
+      (record) => !reportLines(5).some((r) => r.message === record.message),
     );
 
     expect(buildFailureSuggestions(buildTestSummary(covered))).toEqual(
@@ -2376,7 +2508,10 @@ describe('console lines (error_line records)', () => {
     const summary = buildTestSummary([
       { action: 'group_start', time: 1, name: 'g' },
       { action: 'log', time: 2, level: 'ERROR', message },
-      errorLine(3, 'TEST-UNEXPECTED-FAIL | leakcheck | default 856 bytes leaked (CondVar)'),
+      errorLine(
+        3,
+        'TEST-UNEXPECTED-FAIL | leakcheck | default 856 bytes leaked (CondVar)',
+      ),
       errorLine(3, '  first frame'),
     ]);
 
@@ -2396,7 +2531,11 @@ describe('console lines (error_line records)', () => {
   test('files a line printed between tests under the open group', () => {
     const summary = buildTestSummary([
       ...summaryLines.slice(0, -1),
-      errorLine(9, "PID 1456 | DBG-TEST: head.js:287: error: NotFoundError: No such JSProcessActor 'BrowserToolboxDevToolsProcess'", 'INFO'),
+      errorLine(
+        9,
+        "PID 1456 | DBG-TEST: head.js:287: error: NotFoundError: No such JSProcessActor 'BrowserToolboxDevToolsProcess'",
+        'INFO',
+      ),
     ]);
 
     expect(harnessEntries(summary, group)).toHaveLength(4);
@@ -2415,7 +2554,9 @@ describe('console lines (error_line records)', () => {
       ]),
     );
 
-    expect(failures.map(f => [f.search, f.path_end, f.logTarget.texts])).toEqual([
+    expect(
+      failures.map((f) => [f.search, f.path_end, f.logTarget.texts]),
+    ).toEqual([
       [
         'TEST-UNEXPECTED-FAIL | shutdown hang | profile uploaded in profile_shutdown_hang_20089.json',
         'shutdown hang',
@@ -2459,7 +2600,7 @@ describe('console lines (error_line records)', () => {
       image2,
       '23:04:03    ERROR -',
       `TEST-UNEXPECTED-FAIL | ${testPath} | Finished in 468ms`,
-    ].map(search => ({
+    ].map((search) => ({
       search,
       path_end: null,
       bugs: { open_recent: [], all_others: [] },
@@ -2473,7 +2614,7 @@ describe('console lines (error_line records)', () => {
         ),
         classic,
       ).onlyInClassic,
-    ).toEqual([reftestLine, image1, image2].map(l => l.replace(/\s+/g, ' ')));
+    ).toEqual([reftestLine, image1, image2].map((l) => l.replace(/\s+/g, ' ')));
   });
 });
 
@@ -2485,7 +2626,7 @@ describe('classic failure summary helpers', () => {
     ...extra,
   });
 
-  const genericLine = path =>
+  const genericLine = (path) =>
     line(`TEST-UNEXPECTED-FAIL | ${path} | finished in 12ms`, path);
 
   describe('filterGenericFailures', () => {
@@ -2494,7 +2635,10 @@ describe('classic failure summary helpers', () => {
         'TEST-UNEXPECTED-FAIL | path/a.js | assertion failed',
         'path/a.js',
       );
-      const filtered = filterGenericFailures([specific, genericLine('path/a.js')]);
+      const filtered = filterGenericFailures([
+        specific,
+        genericLine('path/a.js'),
+      ]);
 
       expect(filtered).toEqual([specific]);
     });
@@ -2558,7 +2702,7 @@ describe('classic failure summary helpers', () => {
     });
 
     describe('older bugs (all_others)', () => {
-      const bugs = count =>
+      const bugs = (count) =>
         Array.from({ length: count }, (_, index) => ({
           id: index + 1,
           internal_id: index + 1,
@@ -2603,23 +2747,23 @@ describe('classic failure summary helpers', () => {
         'path/a.js',
       );
 
-      expect(prepareBugSuggestions([specific, genericLine('path/a.js')])).toEqual(
-        [specific],
-      );
+      expect(
+        prepareBugSuggestions([specific, genericLine('path/a.js')]),
+      ).toEqual([specific]);
       expect(prepareBugSuggestions(undefined)).toEqual([]);
     });
   });
 
   describe('isNewFailureLine', () => {
-    const line = overrides => ({
+    const line = (overrides) => ({
       search: 'TEST-UNEXPECTED-FAIL | test_fail.html | boom',
       ...overrides,
     });
 
     test('flags a line marked new in the revision', () => {
-      expect(isNewFailureLine(line({ failure_new_in_rev: true }), 'autoland')).toBe(
-        true,
-      );
+      expect(
+        isNewFailureLine(line({ failure_new_in_rev: true }), 'autoland'),
+      ).toBe(true);
     });
 
     test('flags a never-seen line on try only', () => {
@@ -2630,7 +2774,10 @@ describe('classic failure summary helpers', () => {
     test('ignores a line that is not a three-part failure', () => {
       expect(
         isNewFailureLine(
-          { search: '[taskcluster:error] exit status 1', failure_new_in_rev: true },
+          {
+            search: '[taskcluster:error] exit status 1',
+            failure_new_in_rev: true,
+          },
           'try',
         ),
       ).toBe(false);
@@ -2642,7 +2789,7 @@ describe('classic failure summary helpers', () => {
   });
 
   describe('findNewFailureLines', () => {
-    const line = overrides => ({
+    const line = (overrides) => ({
       search: 'TEST-UNEXPECTED-FAIL | test_fail.html | boom',
       ...overrides,
     });
@@ -2721,7 +2868,10 @@ describe('classic failure summary helpers', () => {
         [summarySide('TEST-UNEXPECTED-FAIL | path/a.js | oops', 'path/a.js')],
         [
           line('TEST-UNEXPECTED-FAIL | path/a.js | oops', 'path/a.js'),
-          line('TEST-UNEXPECTED-FAIL | path/a.js | finished in 12ms', 'path/a.js'),
+          line(
+            'TEST-UNEXPECTED-FAIL | path/a.js | finished in 12ms',
+            'path/a.js',
+          ),
           line('[taskcluster:error] exit status 1'),
         ],
       );
@@ -2919,7 +3069,10 @@ describe('log targets', () => {
     ]);
     const [suggestion] = buildFailureSuggestions(summary);
 
-    expect(suggestion.logTarget).toEqual({ texts: ['a.html', 'boom'], time: 2 });
+    expect(suggestion.logTarget).toEqual({
+      texts: ['a.html', 'boom'],
+      time: 2,
+    });
     expect(summary.groups[0].tests[0].results[0].logTimes).toEqual([2]);
   });
 
@@ -2954,7 +3107,7 @@ describe('log targets', () => {
     ]);
     const suggestions = buildFailureSuggestions(summary);
 
-    expect(suggestions.map(s => s.logTarget)).toEqual([
+    expect(suggestions.map((s) => s.logTarget)).toEqual([
       { texts: ['a.html', 'first - one'], time: 3 },
       { texts: ['a.html', 'second - two'], time: 5 },
     ]);
@@ -2970,7 +3123,7 @@ describe('log targets', () => {
       { action: 'log', time: 6, level: 'ERROR', message: leak },
     ]);
     const byTest = Object.fromEntries(
-      buildFailureSuggestions(summary).map(s => [s.search, s.logTarget]),
+      buildFailureSuggestions(summary).map((s) => [s.search, s.logTarget]),
     );
 
     expect(
@@ -2983,7 +3136,9 @@ describe('log targets', () => {
     expect(byTest[leak]).toEqual({ texts: [leak], time: 6 });
     // The message is ours, not the log's: the test path alone finds the test.
     expect(
-      byTest['TEST-UNEXPECTED-CRASH | hung.html | Test started but never finished'],
+      byTest[
+        'TEST-UNEXPECTED-CRASH | hung.html | Test started but never finished'
+      ],
     ).toEqual({
       texts: ['hung.html', 'Test started but never finished'],
       time: 1,
@@ -3280,7 +3435,13 @@ describe('buildTestSummary with web-platform-tests records', () => {
           expected: 'PASS',
           message: 'in private browsing',
         },
-        { action: 'test_end', time: 3, test: '/x.html', subsuite: '', status: 'OK' },
+        {
+          action: 'test_end',
+          time: 3,
+          test: '/x.html',
+          subsuite: '',
+          status: 'OK',
+        },
         {
           action: 'test_end',
           time: 4,
@@ -3367,7 +3528,7 @@ describe('buildTestSummary with web-platform-tests records', () => {
       knownIntermittent: 1,
     });
     expect(summary.otherFailures).toBe(0);
-    expect(buildFailureSuggestions(summary).map(s => s.search)).toEqual([
+    expect(buildFailureSuggestions(summary).map((s) => s.search)).toEqual([
       'TEST-UNEXPECTED-TIMEOUT | /css/timeout.html | TestRunner hit external timeout',
     ]);
   });
@@ -3385,7 +3546,8 @@ describe('buildTestSummary with web-platform-tests records', () => {
           time: 2,
           process: '6448',
           test: testPath,
-          minidump_path: 'C:\\Temp\\minidumps\\f3adf5e6-388a-418b-b6c8-fe8575c6ce3e.dmp',
+          minidump_path:
+            'C:\\Temp\\minidumps\\f3adf5e6-388a-418b-b6c8-fe8575c6ce3e.dmp',
           signature: '@ mozalloc_handle_oom',
           process_type: 'content',
           reason: 'out of memory: 0x0000000000000014 bytes requested',
@@ -3410,7 +3572,7 @@ describe('buildTestSummary with web-platform-tests records', () => {
       knownIntermittent: 1,
     });
     expect(summary.otherFailures).toBe(1);
-    expect(buildFailureSuggestions(summary).map(s => s.search)).toEqual([
+    expect(buildFailureSuggestions(summary).map((s) => s.search)).toEqual([
       `PROCESS-CRASH | f3adf5e6-388a-418b-b6c8-fe8575c6ce3e | out of memory: 0x0000000000000014 bytes requested [@ mozalloc_handle_oom] | ${testPath}`,
     ]);
   });
@@ -3434,7 +3596,7 @@ describe('buildTestSummary with web-platform-tests records', () => {
     expect(summary.counts).toMatchObject({ total: 1, failed: 1, CRASH: 1 });
     // Each crash keeps its line.
     expect(summary.otherFailures).toBe(2);
-    expect(buildFailureSuggestions(summary).map(s => s.search)).toEqual([
+    expect(buildFailureSuggestions(summary).map((s) => s.search)).toEqual([
       'PROCESS-CRASH | application crashed [@ f] | /dom/a.html',
       'PROCESS-CRASH | application crashed [@ g] | /dom/a.html',
       'TEST-UNEXPECTED-CRASH | /dom/a.html | expected OK',
@@ -3443,7 +3605,12 @@ describe('buildTestSummary with web-platform-tests records', () => {
 });
 
 describe('listTestsByOutcome', () => {
-  const start = (test, group) => ({ action: 'test_start', time: 0, test, group });
+  const start = (test, group) => ({
+    action: 'test_start',
+    time: 0,
+    test,
+    group,
+  });
   const end = (test, group, extra) => ({
     action: 'test_end',
     time: 1,
@@ -3468,7 +3635,9 @@ describe('listTestsByOutcome', () => {
     expect(listTestsByOutcome(summary).skipped).toEqual([
       {
         name: 'a/mochitest.toml',
-        tests: [{ name: 'a/test_off.html', details: ["skip-if: os == 'android'"] }],
+        tests: [
+          { name: 'a/test_off.html', details: ["skip-if: os == 'android'"] },
+        ],
       },
       {
         name: 'b/mochitest.toml',
@@ -3492,7 +3661,12 @@ describe('listTestsByOutcome', () => {
     ]);
 
     expect(listTestsByOutcome(summary).knownIntermittent).toEqual([
-      { name: NO_GROUP, tests: [{ name: '/css/print.html', details: ['TIMEOUT (expected PASS)'] }] },
+      {
+        name: NO_GROUP,
+        tests: [
+          { name: '/css/print.html', details: ['TIMEOUT (expected PASS)'] },
+        ],
+      },
     ]);
   });
 
@@ -3517,10 +3691,13 @@ describe('listTestsByOutcome', () => {
       {
         name: NO_GROUP,
         tests: [
-          { name: '/css/a.html', details: [
+          {
+            name: '/css/a.html',
+            details: [
               'FAIL (expected PASS) - flaky',
               'TIMEOUT (expected PASS) - slow',
-            ], },
+            ],
+          },
         ],
       },
     ]);
@@ -3595,7 +3772,9 @@ describe('listTestsByOutcome', () => {
       groups.reduce((total, group) => total + group.tests.length, 0);
 
     expect(size(lists.skipped)).toBe(summary.counts.skipped);
-    expect(size(lists.knownIntermittent)).toBe(summary.counts.knownIntermittent);
+    expect(size(lists.knownIntermittent)).toBe(
+      summary.counts.knownIntermittent,
+    );
   });
 
   test('lists nothing without a summary', () => {
@@ -3610,8 +3789,8 @@ describe('listTestsByOutcome', () => {
 describe('runs the harness never finished', () => {
   const findTest = (summary, groupName, testName) =>
     summary.groups
-      .find(group => group.name === groupName)
-      .tests.find(each => each.name === testName);
+      .find((group) => group.name === groupName)
+      .tests.find((each) => each.name === testName);
   const GROUP = 'toolkit/components/extensions/test/xpcshell/xpcshell.toml';
   const suiteStart = (name = 'xpcshell') => ({
     action: 'suite_start',
@@ -3635,14 +3814,14 @@ describe('runs the harness never finished', () => {
   // The end xpcshell logs for a test that timed out in the parallel phase: it
   // expects the timeout, so mozlog omits `expected`, and nothing flags the
   // retry.
-  const timedOut = test => ({
+  const timedOut = (test) => ({
     action: 'test_end',
     time: 2,
     test,
     status: 'TIMEOUT',
     message: 'Test timed out',
   });
-  const willRetry = test =>
+  const willRetry = (test) =>
     end(test, {
       status: 'FAIL',
       message: 'Test failed or timed out, will retry',
@@ -3682,8 +3861,10 @@ describe('runs the harness never finished', () => {
     const test = findTest(summary, GROUP, 'test_lost.html');
     expect(test.notFinished).toBeUndefined();
     expect(test.success).toBe(false);
-    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
-      ['TEST-UNEXPECTED-CRASH | test_lost.html | Test started but never finished'],
+    expect(buildFailureSuggestions(summary).map((line) => line.search)).toEqual(
+      [
+        'TEST-UNEXPECTED-CRASH | test_lost.html | Test started but never finished',
+      ],
     );
     expect(summary.interrupted).toBe(false);
     expect(summary.counts).toMatchObject({
@@ -3744,7 +3925,9 @@ describe('runs the harness never finished', () => {
       suiteEnd,
     ]);
 
-    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
+    expect(
+      findTest(summary, GROUP, 'test_slow.js').notFinished,
+    ).toBeUndefined();
     expect(summary.counts).toMatchObject({ passed: 1, notFinished: 0 });
   });
 
@@ -3765,8 +3948,10 @@ describe('runs the harness never finished', () => {
       ),
     ]);
 
-    expect(findTest(summary, GROUP, 'test_slow.js').notFinished).toBeUndefined();
-    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+    expect(
+      findTest(summary, GROUP, 'test_slow.js').notFinished,
+    ).toBeUndefined();
+    expect(buildFailureSuggestions(summary).map((line) => line.search)).toEqual(
       ['TEST-UNEXPECTED-FAIL | test_retry.js | boom'],
     );
     expect(summary.counts).toMatchObject({
@@ -3801,7 +3986,9 @@ describe('runs the harness never finished', () => {
       start('test_running.js'),
     ]);
 
-    expect(findTest(summary, GROUP, 'test_lost.js').notFinished).toBeUndefined();
+    expect(
+      findTest(summary, GROUP, 'test_lost.js').notFinished,
+    ).toBeUndefined();
     expect(findTest(summary, GROUP, 'test_lost.js').success).toBe(false);
     expect(findTest(summary, GROUP, 'test_running.js').notFinished).toBe(
       'interrupted',
@@ -3831,7 +4018,7 @@ describe('runs the harness never finished', () => {
       },
     ]);
 
-    expect(buildFailureSuggestions(summary).map(line => line.search)).toEqual(
+    expect(buildFailureSuggestions(summary).map((line) => line.search)).toEqual(
       ['PermissionError: [WinError 5] Access is denied'],
     );
     expect(summary.counts).toMatchObject({
@@ -3884,9 +4071,10 @@ describe('groupFailureLines', () => {
     })),
     { action: 'test_end', time: count + 1, test, status: 'OK' },
   ];
-  const linesOf = records => buildFailureSuggestions(buildTestSummary(records));
+  const linesOf = (records) =>
+    buildFailureSuggestions(buildTestSummary(records));
   // The lines each group shows and folds.
-  const sizesOf = groups =>
+  const sizesOf = (groups) =>
     groups.map(({ visible, hidden }) => [visible.length, hidden.length]);
 
   test('keeps three lines of a test', () => {
@@ -3922,9 +4110,7 @@ describe('groupFailureLines', () => {
 
     expect(groups[0].visible.map(({ index }) => index)).toEqual([0, 1]);
     expect(groups[1].visible.map(({ index }) => index)).toEqual([2, 3, 4]);
-    expect(groups[1].hidden.map(({ index }) => index)).toEqual([
-      5, 6, 7, 8, 9,
-    ]);
+    expect(groups[1].hidden.map(({ index }) => index)).toEqual([5, 6, 7, 8, 9]);
   });
 
   test('folds the lines of a test past its first three', () => {
@@ -3998,7 +4184,7 @@ describe('groupFailureLines', () => {
 
   describe('for an error of the harness', () => {
     // The lines of a harness error: a `log` record with this message.
-    const errorLines = message =>
+    const errorLines = (message) =>
       linesOf([
         { action: 'log', time: 1, level: 'ERROR', message: message.join('\n') },
       ]);
@@ -4008,7 +4194,7 @@ describe('groupFailureLines', () => {
         `${indent}  File "run.py", line ${index}, in run`,
         `${indent}    self.run_test()`,
       ]).flat();
-    const textsOf = lines => lines.map(({ suggestion }) => suggestion.search);
+    const textsOf = (lines) => lines.map(({ suggestion }) => suggestion.search);
 
     test('keeps the first line and the exception of a traceback', () => {
       const [group] = groupFailureLines(
@@ -4136,7 +4322,7 @@ describe('groupFailureLines', () => {
   });
 
   test('keeps the lines of the worker out of the test before them', () => {
-    const workerLine = search => ({
+    const workerLine = (search) => ({
       search,
       path_end: null,
       line_number: 10,

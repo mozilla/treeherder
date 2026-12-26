@@ -16,10 +16,7 @@ const FoldedLines = ({ id, label, open, onToggle, children }) => (
       aria-expanded={open}
       aria-controls={id}
     >
-      <FontAwesomeIcon
-        icon={open ? faAngleUp : faAngleDown}
-        className="me-1"
-      />
+      <FontAwesomeIcon icon={open ? faAngleUp : faAngleDown} className="me-1" />
       {label}
     </Button>
     <ul id={id} className="list-unstyled mb-0" hidden={!open}>

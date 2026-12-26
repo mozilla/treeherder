@@ -37,15 +37,12 @@ const App = () => {
 
   useEffect(() => {
     const fetchData = async () => {
-      const [
-        projectsResp,
-        frameworksResp,
-        performanceTagsResp,
-      ] = await Promise.all([
-        getData(getApiUrl(repoEndpoint)),
-        getData(getApiUrl(endpoints.frameworks)),
-        getData(getApiUrl(endpoints.performanceTags)),
-      ]);
+      const [projectsResp, frameworksResp, performanceTagsResp] =
+        await Promise.all([
+          getData(getApiUrl(repoEndpoint)),
+          getData(getApiUrl(endpoints.frameworks)),
+          getData(getApiUrl(endpoints.performanceTags)),
+        ]);
 
       const errors = [];
       const updates = {

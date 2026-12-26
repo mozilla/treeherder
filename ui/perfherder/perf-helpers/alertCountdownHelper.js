@@ -31,7 +31,7 @@ export const getTimeDifference = (currentDate, dueDate) => {
   }
 
   // subtract the weekend time from the total time
-  const workingMs = Math.max(0, totalMs - (weekendDays * msInDay));
+  const workingMs = Math.max(0, totalMs - weekendDays * msInDay);
 
   return {
     hours: Math.floor(workingMs / msInHour),

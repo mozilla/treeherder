@@ -44,7 +44,9 @@ describe('sortFailures', () => {
 
 describe('verdict', () => {
   test('counts failed jobs and says which are new or classified', () => {
-    expect(verdict({ jobs: [job(), fresh, open, intermittent], progress: done })).toEqual({
+    expect(
+      verdict({ jobs: [job(), fresh, open, intermittent], progress: done }),
+    ).toEqual({
       tone: 'bad',
       headline: 'Three jobs failed.',
       sub: "One has an error Treeherder hasn't seen before. One is already classified.",
@@ -58,7 +60,9 @@ describe('verdict', () => {
   });
 
   test('says all green, or still running, when nothing failed', () => {
-    expect(verdict({ jobs: [job()], progress: done }).headline).toBe('All green.');
+    expect(verdict({ jobs: [job()], progress: done }).headline).toBe(
+      'All green.',
+    );
     const running = { running: 1, done: 1, total: 2 };
     expect(verdict({ jobs: [job()], progress: running })).toEqual({
       tone: 'running',
@@ -75,8 +79,16 @@ describe('verdict', () => {
 describe('list rows', () => {
   test('a row counts the same jobs the push screen does', () => {
     const summary = summarizeJobs([job(), fresh, open, intermittent]);
-    expect(summary).toMatchObject({ failed: 3, open: 2, fresh: 1, finished: true });
-    expect(describeSummary(summary)).toEqual({ tone: 'bad', text: '3 failed · 1 new' });
+    expect(summary).toMatchObject({
+      failed: 3,
+      open: 2,
+      fresh: 1,
+      finished: true,
+    });
+    expect(describeSummary(summary)).toEqual({
+      tone: 'bad',
+      text: '3 failed · 1 new',
+    });
   });
 
   test('a row with only classified failures is quiet', () => {

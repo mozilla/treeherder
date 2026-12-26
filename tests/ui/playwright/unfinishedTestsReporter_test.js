@@ -71,15 +71,15 @@ describe('UnfinishedTestsReporter', () => {
     expect(log.mock.calls[0][0]).toContain('Suite › flaky');
   });
 
-  it.each(['passed', 'failed'])(
-    'prints nothing when the run ends with status %s',
-    (status) => {
-      reporter.onTestBegin(fakeTest('a', ['Suite', 'hangs']));
-      reporter.onEnd({ status });
+  it.each([
+    'passed',
+    'failed',
+  ])('prints nothing when the run ends with status %s', (status) => {
+    reporter.onTestBegin(fakeTest('a', ['Suite', 'hangs']));
+    reporter.onEnd({ status });
 
-      expect(log).not.toHaveBeenCalled();
-    },
-  );
+    expect(log).not.toHaveBeenCalled();
+  });
 
   it('prints nothing on a timeout when no test was running', () => {
     const test = fakeTest('a', ['Suite', 'done']);

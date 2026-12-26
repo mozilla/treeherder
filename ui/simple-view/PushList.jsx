@@ -145,7 +145,11 @@ const AuthorEditor = ({ repo, author, name, editing, setEditing }) => {
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
       />
-      <button type="submit" className="sv-inline-go" disabled={!next.includes('@')}>
+      <button
+        type="submit"
+        className="sv-inline-go"
+        disabled={!next.includes('@')}
+      >
         {LIST.editShow}
       </button>
       <button
@@ -219,9 +223,7 @@ const PushList = ({ repo, author, theme }) => {
       />
       <header className="sv-masthead sv-rise">
         <div className="sv-masthead-words">
-          <h1 className="sv-title">
-            {LIST.title(name)}
-          </h1>
+          <h1 className="sv-title">{LIST.title(name)}</h1>
           {name && <span className="sv-masthead-email">{author}</span>}
         </div>
         <Kit />
@@ -231,9 +233,7 @@ const PushList = ({ repo, author, theme }) => {
 
       {pushes && !pushes.length && (
         <div className="sv-empty sv-rise">
-          <p className="sv-sub">
-            {LIST.empty(repo, author)}
-          </p>
+          <p className="sv-sub">{LIST.empty(repo, author)}</p>
           <button
             type="button"
             className="sv-link-button"

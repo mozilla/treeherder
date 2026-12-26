@@ -18,7 +18,11 @@ import LoadingSpinner from './LoadingSpinner';
 export default class ChunkErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, isChunkError: false, reloadTriggered: false };
+    this.state = {
+      hasError: false,
+      isChunkError: false,
+      reloadTriggered: false,
+    };
   }
 
   static getDerivedStateFromError(error) {

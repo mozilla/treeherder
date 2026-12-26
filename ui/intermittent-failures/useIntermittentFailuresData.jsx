@@ -13,7 +13,11 @@ import { getData } from '../helpers/http';
 
 import { validateQueryParams, mergeData, formatBugs } from './helpers';
 
-const useIntermittentFailuresData = (defaultState, mainGraphData = null, mainTableData = null) => {
+const useIntermittentFailuresData = (
+  defaultState,
+  mainGraphData = null,
+  mainTableData = null,
+) => {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -116,7 +120,14 @@ const useIntermittentFailuresData = (defaultState, mainGraphData = null, mainTab
         );
       }
     },
-    [getGraphData, getTableData, getBugDetails, defaultState.endpoint, mainGraphData, mainTableData],
+    [
+      getGraphData,
+      getTableData,
+      getBugDetails,
+      defaultState.endpoint,
+      mainGraphData,
+      mainTableData,
+    ],
   );
 
   const checkQueryValidation = useCallback(
@@ -147,19 +158,16 @@ const useIntermittentFailuresData = (defaultState, mainGraphData = null, mainTab
 
   // updateState is called by child components to update dates/tree
   // It updates state and then triggers data refresh
-  const updateState = useCallback(
-    (updatedObj) => {
-      // Apply updates
-      if (updatedObj.tree !== undefined) setTree(updatedObj.tree);
-      if (updatedObj.startday !== undefined) setStartday(updatedObj.startday);
-      if (updatedObj.endday !== undefined) setEndday(updatedObj.endday);
-      if (updatedObj.bug !== undefined) setBug(updatedObj.bug);
+  const updateState = useCallback((updatedObj) => {
+    // Apply updates
+    if (updatedObj.tree !== undefined) setTree(updatedObj.tree);
+    if (updatedObj.startday !== undefined) setStartday(updatedObj.startday);
+    if (updatedObj.endday !== undefined) setEndday(updatedObj.endday);
+    if (updatedObj.bug !== undefined) setBug(updatedObj.bug);
 
-      // Store the update so the effect can process it
-      pendingUpdateRef.current = updatedObj;
-    },
-    [],
-  );
+    // Store the update so the effect can process it
+    pendingUpdateRef.current = updatedObj;
+  }, []);
 
   // Effect to handle the callback logic from updateState
   useEffect(() => {

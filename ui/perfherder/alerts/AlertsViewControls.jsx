@@ -20,9 +20,12 @@ export default class AlertsViewControls extends React.Component {
     const { filters } = this.props;
 
     this.state = {
-      disableHideDownstream: ['invalid', 'reassigned', 'downstream', 'infra'].includes(
-        filters.status,
-      ),
+      disableHideDownstream: [
+        'invalid',
+        'reassigned',
+        'downstream',
+        'infra',
+      ].includes(filters.status),
       lastClickedGraphAlertId: null,
     };
   }
@@ -32,7 +35,10 @@ export default class AlertsViewControls extends React.Component {
   }
 
   componentWillUnmount() {
-    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    document.removeEventListener(
+      'visibilitychange',
+      this.handleVisibilityChange,
+    );
     clearTimeout(this.graphHighlightTimer);
   }
 
@@ -101,7 +107,8 @@ export default class AlertsViewControls extends React.Component {
     } else if (this.state.lastClickedGraphAlertId != null) {
       clearTimeout(this.graphHighlightTimer);
       this.graphHighlightTimer = setTimeout(
-        () => this.setState({ lastClickedGraphAlertId: null }), 3000,
+        () => this.setState({ lastClickedGraphAlertId: null }),
+        3000,
       );
     }
   };
@@ -144,10 +151,9 @@ export default class AlertsViewControls extends React.Component {
         framework.name !== allSheriffedFrameworks,
     );
 
-    const frameworkNames =
-      sortedFrameworks?.length
-        ? sortedFrameworks.map((item) => item.name)
-        : [];
+    const frameworkNames = sortedFrameworks?.length
+      ? sortedFrameworks.map((item) => item.name)
+      : [];
 
     const alertDropdowns = [
       {
@@ -234,7 +240,7 @@ export default class AlertsViewControls extends React.Component {
           : null}
         {alertSummaries.length > 0 &&
           alertSummaries.map((alertSummary) => (
-            <div key={alertSummary.id} >
+            <div key={alertSummary.id}>
               <AlertTable
                 filters={{
                   filterText,

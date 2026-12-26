@@ -20,11 +20,14 @@ function SideBySideVideo({ videos }) {
     }, 0);
   }, [activeVideo, inactiveVideo, videoToReplay]);
 
-  const onSetVideoHandler = useCallback((value) => {
-    const selected = videos.find((item) => item.value === value);
-    setActiveVideo(selected);
-    setVideoToReplay(selected);
-  }, [videos]);
+  const onSetVideoHandler = useCallback(
+    (value) => {
+      const selected = videos.find((item) => item.value === value);
+      setActiveVideo(selected);
+      setVideoToReplay(selected);
+    },
+    [videos],
+  );
 
   const { url, value } = activeVideo;
   const mp4Url = url.replace(/\.gif$/, '.mp4');

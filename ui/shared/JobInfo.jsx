@@ -19,7 +19,7 @@ const getTimeFields = function getTimeFields(job, partial) {
       ...(job.state !== 'pending' ? ['Started'] : []),
       ...(job.state === 'completed' ? ['Ended'] : []),
       'Duration',
-    ].map(title => ({ title, pending: true }));
+    ].map((title) => ({ title, pending: true }));
   }
 
   // time fields to show in detail panel, but that should be grouped together
@@ -155,7 +155,7 @@ export default class JobInfo extends React.PureComponent {
           ) : (
             <span>
               {[buildArchitecture, buildPlatform, buildOs]
-                .filter(val => val && val !== '-')
+                .filter((val) => val && val !== '-')
                 .join(' ')}
             </span>
           )}

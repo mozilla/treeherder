@@ -1,4 +1,7 @@
-import { getAllUrlParams, updateRepoParams } from '../../../ui/helpers/location';
+import {
+  getAllUrlParams,
+  updateRepoParams,
+} from '../../../ui/helpers/location';
 
 describe('getAllUrlParams', () => {
   it('parses search string with leading question mark', () => {
@@ -32,7 +35,9 @@ describe('getAllUrlParams', () => {
   });
 
   it('handles multiple values for same parameter', () => {
-    const location = { search: '?resultStatus=success&resultStatus=testfailed' };
+    const location = {
+      search: '?resultStatus=success&resultStatus=testfailed',
+    };
     const params = getAllUrlParams(location);
 
     expect(params.getAll('resultStatus')).toEqual(['success', 'testfailed']);

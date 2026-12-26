@@ -17,8 +17,12 @@ const chevronStacks = {
 
 // Shows the confidence level of an alert as a stack of chevrons
 const ConfidenceChevrons = ({ level = null }) => {
-  const { text = 'Unknown', chevrons, pointsDown = false, color = '#6c757d' } =
-    alertConfidenceLevels[level] ?? {};
+  const {
+    text = 'Unknown',
+    chevrons,
+    pointsDown = false,
+    color = '#6c757d',
+  } = alertConfidenceLevels[level] ?? {};
   const chevron = pointsDown ? faAngleDown : faAngleUp;
 
   return (

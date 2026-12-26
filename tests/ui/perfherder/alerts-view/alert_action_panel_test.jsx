@@ -137,7 +137,10 @@ test('Reassigning every alert of a summary refreshes the whole page', async () =
   // the only alert in summary 1 is moved, so nothing is left there to triage
   const selectedAlert = { id: 10, related_summary_id: null };
   const alertSummary = { id: 1, alerts: [selectedAlert], related_alerts: [] };
-  const alertSummaries = [alertSummary, { id: 2, alerts: [], related_alerts: [] }];
+  const alertSummaries = [
+    alertSummary,
+    { id: 2, alerts: [], related_alerts: [] },
+  ];
   const { panel, fetchAlertSummaries } = buildPanel({
     selectedAlerts: [selectedAlert],
     alertSummary,
@@ -181,7 +184,10 @@ test('Only the summaries on the page are refreshed', async () => {
     alerts: [selectedAlert, { id: 11, related_summary_id: null }],
     related_alerts: [],
   };
-  const alertSummaries = [alertSummary, { id: 2, alerts: [], related_alerts: [] }];
+  const alertSummaries = [
+    alertSummary,
+    { id: 2, alerts: [], related_alerts: [] },
+  ];
   const { panel, fetchAlertSummaries } = buildPanel({
     selectedAlerts: [selectedAlert],
     alertSummary,
@@ -250,7 +256,10 @@ test('Moving alerts to the summary they are already reassigned to refreshes it o
 test('Failed updates do not refresh any summary', async () => {
   const selectedAlert = { id: 10, related_summary_id: null };
   const alertSummary = { id: 1, alerts: [selectedAlert], related_alerts: [] };
-  const alertSummaries = [alertSummary, { id: 2, alerts: [], related_alerts: [] }];
+  const alertSummaries = [
+    alertSummary,
+    { id: 2, alerts: [], related_alerts: [] },
+  ];
   const modifyAlerts = jest
     .fn()
     .mockResolvedValue({ failureStatus: 500, data: 'Server error' });
@@ -263,6 +272,8 @@ test('Failed updates do not refresh any summary', async () => {
 
   await panel.updateAndFetch('reassigned', 2);
 
-  expect(updateViewState).toHaveBeenCalledWith({ errorMessages: ['Server error'] });
+  expect(updateViewState).toHaveBeenCalledWith({
+    errorMessages: ['Server error'],
+  });
   expect(fetchAlertSummaries).not.toHaveBeenCalled();
 });

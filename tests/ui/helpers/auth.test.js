@@ -218,7 +218,9 @@ describe('handleCallback', () => {
   });
 
   it('calls handleRedirectCallback and returns normalized auth result', async () => {
-    mockAuth0Methods.handleRedirectCallback.mockResolvedValue({ appState: null });
+    mockAuth0Methods.handleRedirectCallback.mockResolvedValue({
+      appState: null,
+    });
     mockAuth0Methods.getTokenSilently.mockResolvedValue({
       access_token: 'cb-access-token',
       id_token: 'cb-id-token',

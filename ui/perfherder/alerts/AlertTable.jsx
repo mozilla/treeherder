@@ -200,11 +200,8 @@ export default class AlertTable extends React.Component {
   };
 
   filterAlert = (alert) => {
-    const {
-      hideDownstream,
-      hideAssignedToOthers,
-      filterText,
-    } = this.props.filters;
+    const { hideDownstream, hideAssignedToOthers, filterText } =
+      this.props.filters;
     const { username } = this.props.user;
     const { alertSummary } = this.state;
 
@@ -234,9 +231,7 @@ export default class AlertTable extends React.Component {
 
     if (!filterText) return matchesFilters;
 
-    const textToTest = `${alert.title} ${
-      alertSummary.bug_number?.toString()
-    } ${alertSummary.revision.toString()}`;
+    const textToTest = `${alert.title} ${alertSummary.bug_number?.toString()} ${alertSummary.revision.toString()}`;
 
     // searching with filter input and one or more metricFilter buttons on
     // will produce different results compared to when all filters are off

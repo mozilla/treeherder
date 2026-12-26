@@ -22,7 +22,9 @@ export const hasTaskclusterCredentials = (
 ) => {
   try {
     const stored = JSON.parse(localStorage.getItem('userCredentials'));
-    return !!stored?.[rootUrl] && dayjs(stored[rootUrl].expires).isAfter(dayjs());
+    return (
+      !!stored?.[rootUrl] && dayjs(stored[rootUrl].expires).isAfter(dayjs())
+    );
   } catch {
     return false;
   }
@@ -64,8 +66,10 @@ const Retrigger = ({ jobs, repo, live = canRetrigger() }) => {
     // JobModel.retrigger reports through notify rather than a return value.
     JobModel.retrigger(jobs, currentRepo, (message, severity) => {
       if (String(message).includes(tcCredentialsMessage)) settle('signin');
-      else if (severity === 'danger') settle('failed', RETRIGGER_RESET_MS.failed);
-      else if (String(message).startsWith('Request sent')) settle('sent', RETRIGGER_RESET_MS.sent);
+      else if (severity === 'danger')
+        settle('failed', RETRIGGER_RESET_MS.failed);
+      else if (String(message).startsWith('Request sent'))
+        settle('sent', RETRIGGER_RESET_MS.sent);
     });
   };
 
@@ -81,7 +85,11 @@ const Retrigger = ({ jobs, repo, live = canRetrigger() }) => {
   };
 
   const onClick = () => {
-    if (!live) settle(state === 'elsewhere' ? 'idle' : 'elsewhere', RETRIGGER_RESET_MS.elsewhere);
+    if (!live)
+      settle(
+        state === 'elsewhere' ? 'idle' : 'elsewhere',
+        RETRIGGER_RESET_MS.elsewhere,
+      );
     else if (state === 'idle') settle('confirm', RETRIGGER_RESET_MS.confirm);
     else if (['confirm', 'signin', 'failed'].includes(state)) sendOrSignIn();
   };

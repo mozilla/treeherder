@@ -4,7 +4,9 @@ import Retrigger from '../../../ui/simple-view/Retrigger';
 import { retriggerableJobs } from '../../../ui/simple-view/helpers';
 import JobModel from '../../../ui/models/job';
 import RepositoryModel from '../../../ui/models/repository';
-import taskcluster, { tcCredentialsMessage } from '../../../ui/helpers/taskcluster';
+import taskcluster, {
+  tcCredentialsMessage,
+} from '../../../ui/helpers/taskcluster';
 import { prodFirefoxRootUrl } from '../../../ui/taskcluster-auth-callback/constants';
 
 jest.mock('../../../ui/models/job');
@@ -164,9 +166,16 @@ test('only failed test jobs nobody has answered yet are rerun', () => {
     job(6, { jobTypeName: retried }), // failed, then retriggered...
     job(7, { jobTypeName: retried, result: 'success' }), // ...and passed
     job(8, { jobTypeName: 'rerun-in-flight' }),
-    job(9, { jobTypeName: 'rerun-in-flight', state: 'running', result: 'unknown' }),
+    job(9, {
+      jobTypeName: 'rerun-in-flight',
+      state: 'running',
+      result: 'unknown',
+    }),
     job(10, { platform: 'lint', jobTypeName: 'source-test-mozlint-eslint' }),
-    job(11, { symbol: 'mozlint', jobTypeName: 'source-test-mozlint-codespell' }),
+    job(11, {
+      symbol: 'mozlint',
+      jobTypeName: 'source-test-mozlint-codespell',
+    }),
     job(12, { jobTypeName: 'build-linux64/opt' }),
     job(13, { result: 'busted' }),
     job(14, { tier: 3 }),

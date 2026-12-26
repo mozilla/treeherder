@@ -1,4 +1,3 @@
-
 import {
   render,
   fireEvent,
@@ -195,7 +194,9 @@ beforeAll(() => {
 
 test('toggle buttons should filter alert summary and alerts by selected filter', async () => {
   const { getByText, getByTestId } = alertsView();
-  const hideDownstream = getByText('Hide downstream / reassigned to / invalid / infra');
+  const hideDownstream = getByText(
+    'Hide downstream / reassigned to / invalid / infra',
+  );
 
   const alertSummary1 = await waitFor(() =>
     getByTestId(`alert summary ${testAlertSummaries[0].id.toString()} title`),
@@ -289,7 +290,9 @@ test('changeType in the URL initialises the change type dropdown and is sent to 
   await findByText('improvement');
   await waitFor(() =>
     expect(
-      fetchMock.calls().some(([url]) => url.includes('change_type=improvement')),
+      fetchMock
+        .calls()
+        .some(([url]) => url.includes('change_type=improvement')),
     ).toBe(true),
   );
 });
@@ -304,9 +307,9 @@ test('an unknown changeType in the URL falls back to all types', async () => {
       fetchMock.calls().some(([url]) => url.includes(endpoints.alertSummary)),
     ).toBe(true),
   );
-  expect(
-    fetchMock.calls().some(([url]) => url.includes('change_type=')),
-  ).toBe(false);
+  expect(fetchMock.calls().some(([url]) => url.includes('change_type='))).toBe(
+    false,
+  );
 });
 
 test('selecting a severity from the severity dropdown sends severity to the API', async () => {
@@ -351,9 +354,9 @@ test('an unknown severity in the URL is ignored', async () => {
       fetchMock.calls().some(([url]) => url.includes(endpoints.alertSummary)),
     ).toBe(true),
   );
-  expect(
-    fetchMock.calls().some(([url]) => url.includes('severity=')),
-  ).toBe(false);
+  expect(fetchMock.calls().some(([url]) => url.includes('severity='))).toBe(
+    false,
+  );
 });
 
 test('Debug Tools heading not displayed for non-browsertime summaries', async () => {
@@ -697,11 +700,8 @@ test("'Take' button hides when clicking on 'Unassigned' badge", async () => {
   alertSummary.assignee_email = 'test_user@mozilla.com';
   alertSummary.assignee_username = 'mozilla-ldap/test_user@mozilla.com';
 
-  const {
-    getByText,
-    queryByText,
-    queryByPlaceholderText,
-  } = alertsViewControls();
+  const { getByText, queryByText, queryByPlaceholderText } =
+    alertsViewControls();
 
   const unassignedBadge = await waitFor(() => getByText('Unassigned'));
 
@@ -907,11 +907,8 @@ const assertAlertsAreInOrder = async (alertsInOrder, alertTableRows) => {
 };
 
 test(`table data can be sorted in descending order by 'Test'`, async () => {
-  const {
-    getAllByLabelText,
-    getByTestId,
-    getAllByTitle,
-  } = alertsViewControls();
+  const { getAllByLabelText, getByTestId, getAllByTitle } =
+    alertsViewControls();
 
   let alertTableRows = await waitFor(() =>
     getAllByLabelText('Alert table row'),
@@ -948,11 +945,8 @@ test(`table data can be sorted in descending order by 'Test'`, async () => {
 });
 
 test(`table data can be sorted in ascending order by 'Platform'`, async () => {
-  const {
-    getByTestId,
-    getAllByLabelText,
-    getAllByTitle,
-  } = alertsViewControls();
+  const { getByTestId, getAllByLabelText, getAllByTitle } =
+    alertsViewControls();
 
   let alertTableRows = await waitFor(() =>
     getAllByLabelText('Alert table row'),
@@ -996,11 +990,8 @@ test(`table data cannot be sorted by 'Tags & Options'`, async () => {
 });
 
 test(`table data can be sorted in ascending order by 'Confidence'`, async () => {
-  const {
-    getAllByLabelText,
-    getByTestId,
-    getAllByTitle,
-  } = alertsViewControls();
+  const { getAllByLabelText, getByTestId, getAllByTitle } =
+    alertsViewControls();
 
   let alertTableRows = await waitFor(() =>
     getAllByLabelText('Alert table row'),
@@ -1034,11 +1025,8 @@ test(`table data can be sorted in ascending order by 'Confidence'`, async () => 
 });
 
 test(`table data can be sorted in ascending order by 'Magnitude of Change'`, async () => {
-  const {
-    getAllByLabelText,
-    getByTestId,
-    getAllByTitle,
-  } = alertsViewControls();
+  const { getAllByLabelText, getByTestId, getAllByTitle } =
+    alertsViewControls();
 
   let alertTableRows = await waitFor(() =>
     getAllByLabelText('Alert table row'),
@@ -1073,11 +1061,8 @@ test(`table data can be sorted in ascending order by 'Magnitude of Change'`, asy
 });
 
 test('Data can be sorted only by one column', async () => {
-  const {
-    getAllByLabelText,
-    getByTestId,
-    getAllByTitle,
-  } = alertsViewControls();
+  const { getAllByLabelText, getByTestId, getAllByTitle } =
+    alertsViewControls();
 
   let alertTableRows = await waitFor(() =>
     getAllByLabelText('Alert table row'),
@@ -1197,7 +1182,9 @@ test(`Side-by-side icon is not displayed in Debug Tools column when no side-by-s
 
   const { getByTestId, queryByTestId } = alertsViewControls();
   // the Sherlock icon still renders; the side-by-side icon must not
-  await waitFor(() => getByTestId(`alert ${alert.id.toString()} sherlock icon`));
+  await waitFor(() =>
+    getByTestId(`alert ${alert.id.toString()} sherlock icon`),
+  );
   expect(
     queryByTestId(`alert ${alert.id.toString()} side-by-side icon`),
   ).not.toBeInTheDocument();

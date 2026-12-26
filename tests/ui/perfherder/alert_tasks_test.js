@@ -27,13 +27,7 @@ const jobsResponse = (jobs) => ({
     'retry_id',
     'push_revision',
   ],
-  results: jobs.map((job) => [
-    job.id,
-    job.label,
-    job.taskId,
-    0,
-    job.revision,
-  ]),
+  results: jobs.map((job) => [job.id, job.label, job.taskId, 0, job.revision]),
 });
 const pushDataUrl = (signatureIds) =>
   `/api/project/autoland/performance/data/?${signatureIds
@@ -52,8 +46,18 @@ describe('getAlertTasks', () => {
     fetchMock.get(
       '/api/jobs/?id__in=2%2C1&count=2',
       jobsResponse([
-        { id: 1, label: 'test-a/opt-talos-x', taskId: 'before', revision: 'rev1' },
-        { id: 2, label: 'test-a/opt-talos-x', taskId: 'after', revision: 'rev2' },
+        {
+          id: 1,
+          label: 'test-a/opt-talos-x',
+          taskId: 'before',
+          revision: 'rev1',
+        },
+        {
+          id: 2,
+          label: 'test-a/opt-talos-x',
+          taskId: 'after',
+          revision: 'rev2',
+        },
       ]),
     );
 
@@ -98,8 +102,18 @@ describe('getAlertTasks', () => {
     fetchMock.get(
       '/api/jobs/?id__in=3%2C6&count=2',
       jobsResponse([
-        { id: 3, label: 'test-a/opt-talos-x', taskId: 'next', revision: 'rev201' },
-        { id: 6, label: 'test-a/opt-talos-x', taskId: 'last', revision: 'rev99' },
+        {
+          id: 3,
+          label: 'test-a/opt-talos-x',
+          taskId: 'next',
+          revision: 'rev201',
+        },
+        {
+          id: 6,
+          label: 'test-a/opt-talos-x',
+          taskId: 'last',
+          revision: 'rev99',
+        },
       ]),
     );
 
@@ -112,7 +126,10 @@ describe('getAlertTasks', () => {
 
   test('leaves a side empty when no push ran the test', async () => {
     fetchMock.get(pushDataUrl([10]), { sigHash: [datum(10, 100, 1)] });
-    fetchMock.get('begin:/api/project/autoland/performance/data/?signature_id=10&start_date', {});
+    fetchMock.get(
+      'begin:/api/project/autoland/performance/data/?signature_id=10&start_date',
+      {},
+    );
     fetchMock.get(
       '/api/jobs/?id__in=1&count=1',
       jobsResponse([{ id: 1, label: 'x', taskId: 'before', revision: 'rev1' }]),

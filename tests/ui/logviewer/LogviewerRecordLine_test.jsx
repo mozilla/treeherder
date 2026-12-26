@@ -17,10 +17,7 @@ describe('Logviewer record line resolution', () => {
   const jobId = '259537375';
   const taskId = 'O5YBAWwxRfuZ_UlRJS5Rqg';
   const logUrl = `https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/${taskId}/runs/0/artifacts/public/logs/live_backing.log`;
-  const errorsUrl = getProjectUrl(
-    `/jobs/${jobId}/text_log_errors/`,
-    repoName,
-  );
+  const errorsUrl = getProjectUrl(`/jobs/${jobId}/text_log_errors/`, repoName);
   const logContent = [
     '[taskcluster 2026-09-07T09:16:00.000Z] Task ID: abc',
     '[fetches 2026-09-07T09:16:10.000Z] downloading',

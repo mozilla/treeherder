@@ -103,14 +103,15 @@ describe('LandoPush', () => {
     ).not.toBeInTheDocument();
   });
 
-  it.each(['LANDED', 'FAILED', 'CANCELLED'])(
-    'stops spinning once the job is %s',
-    (status) => {
-      renderLandoPush({ status });
+  it.each([
+    'LANDED',
+    'FAILED',
+    'CANCELLED',
+  ])('stops spinning once the job is %s', (status) => {
+    renderLandoPush({ status });
 
-      expect(screen.queryByTitle('Loading...')).not.toBeInTheDocument();
-    },
-  );
+    expect(screen.queryByTitle('Loading...')).not.toBeInTheDocument();
+  });
 
   it('keeps spinning while the job is still being processed', () => {
     renderLandoPush({ status: 'IN_PROGRESS' });

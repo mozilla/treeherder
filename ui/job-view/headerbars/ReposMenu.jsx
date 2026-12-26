@@ -1,4 +1,3 @@
-
 import PropTypes from 'prop-types';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons';
@@ -57,10 +56,7 @@ export default function ReposMenu(props) {
         Repos
       </Dropdown.Toggle>
       <Dropdown.Menu align="end" id="repo-dropdown">
-        <ul
-          className="checkbox-dropdown-menu row"
-          aria-labelledby="repoLabel"
-        >
+        <ul className="checkbox-dropdown-menu row" aria-labelledby="repoLabel">
           {groupedRepos.map((group) => (
             <Dropdown.Item
               as="div"

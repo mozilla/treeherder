@@ -37,7 +37,12 @@ h4 {
 kbd {
   display: inline-block;
   padding: 3px 5px;
-  font: 11px/10px Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+  font:
+    11px / 10px Consolas,
+    'Liberation Mono',
+    Menlo,
+    Courier,
+    monospace;
   color: #555;
   vertical-align: middle;
   background-color: #fcfcfc;

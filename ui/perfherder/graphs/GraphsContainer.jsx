@@ -46,8 +46,8 @@ class GraphsContainer extends React.Component {
       return acc;
     }, {});
     const infraAffectedData = this.computeInfraAffectedData(
-      scatterPlotData, 
-      props.changelogData
+      scatterPlotData,
+      props.changelogData,
     );
     const zoomDomain = this.initZoomDomain(scatterPlotData);
     this.state = {
@@ -119,7 +119,10 @@ class GraphsContainer extends React.Component {
 
     if (prevProps.changelogData !== changelogData) {
       this.setState((state) => ({
-        infraAffectedData: this.computeInfraAffectedData(state.scatterPlotData, changelogData),
+        infraAffectedData: this.computeInfraAffectedData(
+          state.scatterPlotData,
+          changelogData,
+        ),
       }));
     }
 
@@ -289,28 +292,27 @@ class GraphsContainer extends React.Component {
   };
 
   computeInfraAffectedData = (scatterPlotData, changelogData = []) => {
-      const rawInfraData = [];
-      const markDataPoints = 5;
-      
-      changelogData.forEach((data) =>
-        scatterPlotData.some((dataPoint, index) => {
-          const affectedData = dataPoint.x > data.date;
-          if (affectedData) {
-            rawInfraData.push(
-              scatterPlotData.slice(index, index + markDataPoints),
-            );
-          }
-          return affectedData;
-        }),
-      );
+    const rawInfraData = [];
+    const markDataPoints = 5;
 
-      return new Set(
-        flatMap(rawInfraData).map((item) => item.revision),
-      );
-    };
+    changelogData.forEach((data) =>
+      scatterPlotData.some((dataPoint, index) => {
+        const affectedData = dataPoint.x > data.date;
+        if (affectedData) {
+          rawInfraData.push(
+            scatterPlotData.slice(index, index + markDataPoints),
+          );
+        }
+        return affectedData;
+      }),
+    );
+
+    return new Set(flatMap(rawInfraData).map((item) => item.revision));
+  };
 
   updateGraphs = () => {
-    const { testData, changelogData, updateStateParams, visibilityChanged } = this.props;
+    const { testData, changelogData, updateStateParams, visibilityChanged } =
+      this.props;
     let { zoomDomain } = this.state;
     const scatterPlotData = testData.flatMap((item) =>
       item.visible ? item.data : [],
@@ -320,8 +322,8 @@ class GraphsContainer extends React.Component {
       return acc;
     }, {});
     const infraAffectedData = this.computeInfraAffectedData(
-      scatterPlotData, 
-      changelogData
+      scatterPlotData,
+      changelogData,
     );
     this.addHighlights();
     this.buildInitialRunsCache();
@@ -396,8 +398,8 @@ class GraphsContainer extends React.Component {
         }
 
         if (showMissingJobs && series.missingData) {
-          const missingPoint = series.missingData.find(
-            (item) => item.revision?.includes(rev),
+          const missingPoint = series.missingData.find((item) =>
+            item.revision?.includes(rev),
           );
           if (missingPoint) {
             highlights.push(missingPoint);
@@ -461,8 +463,9 @@ class GraphsContainer extends React.Component {
   // color is [cssClassName, hexValue]; index 1 is the hex value used for SVG.
   _getMissingDatumColor(datum) {
     return (
-      this.props.testData.find((series) => series.signature_id === datum?.signature_id)
-        ?.color[1] ?? '#888'
+      this.props.testData.find(
+        (series) => series.signature_id === datum?.signature_id,
+      )?.color[1] ?? '#888'
     );
   }
 
@@ -525,7 +528,11 @@ class GraphsContainer extends React.Component {
             flyoutComponent={
               <MissingJobTooltip
                 lockTooltip={locked}
-                closeTooltip={locked ? this.clearMissingLock : () => this.setState({ hoverMissingDatum: null })}
+                closeTooltip={
+                  locked
+                    ? this.clearMissingLock
+                    : () => this.setState({ hoverMissingDatum: null })
+                }
                 windowWidth={width}
                 testData={this.props.testData}
                 user={this.props.user}
@@ -592,8 +599,12 @@ class GraphsContainer extends React.Component {
       lockedMissingDatum,
     } = this.state;
 
-    const hoverDatum = this.state.hoverId ? this.state.scatterPlotMap[this.state.hoverId] : null;
-    const lockedDatum = this.state.lockedId ? this.state.scatterPlotMap[this.state.lockedId] : null;
+    const hoverDatum = this.state.hoverId
+      ? this.state.scatterPlotMap[this.state.hoverId]
+      : null;
+    const lockedDatum = this.state.lockedId
+      ? this.state.scatterPlotMap[this.state.lockedId]
+      : null;
 
     const yAxisLabel = this.computeYAxisLabel();
     const positionedTick = <VictoryLabel dx={-2} />;
@@ -836,26 +847,29 @@ class GraphsContainer extends React.Component {
                                   this.setState({ hoverMissingDatum: null });
                                   return null;
                                 },
-                                onMouseDown: (evt) =>
-                                  evt.stopPropagation(),
+                                onMouseDown: (evt) => evt.stopPropagation(),
                                 onClick: (_evt, props) => {
                                   const clickedDatum = props.datum;
                                   // Toggle off if the user clicks the already-locked dot;
                                   // otherwise lock onto the new dot and sync the URL.
                                   const isToggleOff =
                                     this.state.lockedMissingDatum
-                                      ?.signature_id === clickedDatum.signature_id &&
+                                      ?.signature_id ===
+                                      clickedDatum.signature_id &&
                                     this.state.lockedMissingDatum?.pushId ===
                                       clickedDatum.pushId;
                                   this.setState({
-                                    lockedMissingDatum: isToggleOff ? null : clickedDatum,
+                                    lockedMissingDatum: isToggleOff
+                                      ? null
+                                      : clickedDatum,
                                     lockedId: null,
                                   });
                                   this.props.updateStateParams?.({
                                     selectedDataPoint: isToggleOff
                                       ? null
                                       : {
-                                          signature_id: clickedDatum.signature_id,
+                                          signature_id:
+                                            clickedDatum.signature_id,
                                           dataPointId: clickedDatum.pushId,
                                         },
                                   });

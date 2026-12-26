@@ -23,8 +23,7 @@ export const useTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     try {
       localStorage.setItem(THEME_KEY, next);
-    } catch {
-    }
+    } catch {}
     setTheme(next);
   };
 

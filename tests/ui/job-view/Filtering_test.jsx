@@ -211,8 +211,9 @@ describe('Filtering', () => {
     // The pushes store reads from window.location.search to build the API request.
     // eslint-disable-next-line jest/no-disabled-tests
     test.skip('should have 1 push', async () => {
-      const { getAllByText, getAllByTestId, getByText, getByTitle } =
-        render(testApp());
+      const { getAllByText, getAllByTestId, getByText, getByTitle } = render(
+        testApp(),
+      );
       const unfilteredPushes = await waitFor(() =>
         getAllByTestId('push-header'),
       );

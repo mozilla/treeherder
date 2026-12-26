@@ -29,10 +29,7 @@ export async function triggerTask(
       try {
         const action = getAction(results.actions, taskName);
 
-        if (
-          action === undefined ||
-          !Object.hasOwn(action, 'kind')
-        ) {
+        if (action === undefined || !Object.hasOwn(action, 'kind')) {
           return notify(
             `Job was scheduled without taskcluster support for ${taskName}`,
           );

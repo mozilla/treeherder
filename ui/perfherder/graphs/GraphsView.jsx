@@ -636,7 +636,9 @@ function GraphsView({ projects, frameworks, user }) {
               visibilityChanged={visibilityChanged}
               updateData={updateData}
               toggle={() => setShowModal(!showModal)}
-              toggleTableView={() => updateStateParams({ showTable: !showTable })}
+              toggleTableView={() =>
+                updateStateParams({ showTable: !showTable })
+              }
               replicates={replicates}
               updateTimeRange={handleUpdateTimeRange}
               updateTestsAndTimeRange={handleUpdateTestsAndTimeRange}

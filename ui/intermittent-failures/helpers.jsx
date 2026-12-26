@@ -1,4 +1,3 @@
-
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 
@@ -190,24 +189,23 @@ export const textFilter = ({ filter, onChange, placeholder, columnId }) => (
         style: {
           paddingRight: '0px',
         },
-        endAdornment:
-          filter?.value ? (
-            <IconButton
-              onClick={() => {
-                if (columnId) setUrlParam(columnId, '');
-                onChange('');
-              }}
-              size="small"
-              style={{
-                visibility: 'visible',
-                margin: '4px',
-                width: '24px',
-                height: '24px',
-              }}
-            >
-              ✕
-            </IconButton>
-          ) : null,
+        endAdornment: filter?.value ? (
+          <IconButton
+            onClick={() => {
+              if (columnId) setUrlParam(columnId, '');
+              onChange('');
+            }}
+            size="small"
+            style={{
+              visibility: 'visible',
+              margin: '4px',
+              width: '24px',
+              height: '24px',
+            }}
+          >
+            ✕
+          </IconButton>
+        ) : null,
       },
     }}
   />

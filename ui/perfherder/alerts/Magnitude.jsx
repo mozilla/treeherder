@@ -45,16 +45,16 @@ export default class Magnitude extends React.PureComponent {
               color={!alert.is_regression ? 'success' : 'danger'}
             />
           </div>
-          {alert.series_signature.measurement_unit && 
-          <div className="align-self-center pt-1">
-            <SimpleTooltip
-              textClass="detail-hint"
-              text={`${alert.series_signature.measurement_unit}`}
-              tooltipText={`Alert measurement unit: ${alert.series_signature.measurement_unit}`}
-              autohide={false}
-            />
-          </div>          
-          }
+          {alert.series_signature.measurement_unit && (
+            <div className="align-self-center pt-1">
+              <SimpleTooltip
+                textClass="detail-hint"
+                text={`${alert.series_signature.measurement_unit}`}
+                tooltipText={`Alert measurement unit: ${alert.series_signature.measurement_unit}`}
+                autohide={false}
+              />
+            </div>
+          )}
         </div>
         <div className="w-50 text-nowrap" data-testid="new-value">
           <SimpleTooltip

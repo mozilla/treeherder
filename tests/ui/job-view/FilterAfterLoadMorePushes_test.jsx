@@ -107,12 +107,8 @@ describe('Filtering after loading more pushes (bug 2058000)', () => {
   });
 
   test('toggling a filter still updates shown jobs', async () => {
-    const {
-      getAllByTestId,
-      getByTestId,
-      findAllByText,
-      queryAllByText,
-    } = render(testApp());
+    const { getAllByTestId, getByTestId, findAllByText, queryAllByText } =
+      render(testApp());
 
     // Initial load: 10 pushes, each showing the successful Decision task (D).
     await waitFor(() => expect(getAllByTestId('push-header')).toHaveLength(10));
@@ -123,9 +119,7 @@ describe('Filtering after loading more pushes (bug 2058000)', () => {
     await waitFor(() => expect(getAllByTestId('push-header')).toHaveLength(11));
     // The pushes store has now written ``fromchange`` to the URL and
     // dispatched thEvents.filtersUpdated.
-    await waitFor(() =>
-      expect(window.location.search).toContain('fromchange'),
-    );
+    await waitFor(() => expect(window.location.search).toContain('fromchange'));
 
     // Toggle off "success" via the result status chicklet.
     fireEvent.click(document.querySelector('[data-status="success"]'));

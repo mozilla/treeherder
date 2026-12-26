@@ -1,4 +1,3 @@
-
 import PropTypes from 'prop-types';
 import { Dropdown } from 'react-bootstrap';
 import { faCheck } from '@fortawesome/free-solid-svg-icons';

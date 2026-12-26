@@ -332,4 +332,3 @@ export const syncSelectionFromUrl = (jobMap, notify) => {
   const store = useSelectedJobStore.getState();
   store.setSelectedJobFromQueryString(notify, jobMap);
 };
-

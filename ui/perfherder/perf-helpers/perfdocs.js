@@ -156,7 +156,7 @@ export class Perfdocs {
     } else {
       // framework is either awsy, talos or devtools
       this.url = this.url.concat(
-        this.suite.replace(/:|\s|\.|_/g, '-').toLowerCase(),  // the underscore is a talos-centered fix for unconventional test names
+        this.suite.replace(/:|\s|\.|_/g, '-').toLowerCase(), // the underscore is a talos-centered fix for unconventional test names
       );
     }
     return this.url;

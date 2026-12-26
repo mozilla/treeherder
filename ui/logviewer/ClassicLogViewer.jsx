@@ -80,7 +80,13 @@ const ClassicLogViewer = ({
     logTargetReportedRef.current = true;
     if (resolvedLogLine) setHighlight([resolvedLogLine]);
     if (onLogTargetResolved) onLogTargetResolved(resolvedLogLine);
-  }, [logTarget, lineCount, resolvedLogLine, setHighlight, onLogTargetResolved]);
+  }, [
+    logTarget,
+    lineCount,
+    resolvedLogLine,
+    setHighlight,
+    onLogTargetResolved,
+  ]);
 
   // Dynamic scroll and highlight: when initialLine changes
   useEffect(() => {

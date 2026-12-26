@@ -1,4 +1,3 @@
-
 import { render, waitFor } from '@testing-library/react';
 
 import testAlertSummaries from '../../mock/alert_summaries';

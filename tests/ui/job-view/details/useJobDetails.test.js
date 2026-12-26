@@ -71,7 +71,9 @@ const makeJob = (overrides = {}) => ({
   ...overrides,
 });
 
-const mockResolvedFetches = ({ artifactName = 'public/summary.jsonl' } = {}) => {
+const mockResolvedFetches = ({
+  artifactName = 'public/summary.jsonl',
+} = {}) => {
   JobModel.get.mockImplementation((repoName, id) =>
     Promise.resolve(makeJob({ id, logs: [] })),
   );
@@ -112,7 +114,7 @@ describe('useJobDetails', () => {
 
   // Moves the clock the cache reads forward, for the rest of the test.
   let nowSpy = null;
-  const advanceClock = ms => {
+  const advanceClock = (ms) => {
     const now = realNow() + ms;
     nowSpy?.mockRestore();
     nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
@@ -121,7 +123,7 @@ describe('useJobDetails', () => {
   // `onRender` sees what the hook returned on every render, not only the last.
   const renderJobDetails = (initialProps, onRender = null) =>
     renderHook(
-      props => {
+      (props) => {
         const value = useJobDetails(
           props.selectedJob,
           props.currentRepo,
@@ -136,7 +138,7 @@ describe('useJobDetails', () => {
 
   // Resolves once the panel and the bug suggestions of the selected job are
   // both in, and whatever follows them (the cache write) has run.
-  const waitUntilLoaded = async result => {
+  const waitUntilLoaded = async (result) => {
     await waitFor(() => expect(result.current.panelLoading).toBe(false));
     await waitFor(() =>
       expect(result.current.bugSuggestionsLoading).toBe(false),
@@ -147,7 +149,7 @@ describe('useJobDetails', () => {
   // Lets a debounced reload of the selected job start, if one is scheduled.
   const waitPastDebounce = () =>
     act(async () => {
-      await new Promise(resolve => {
+      await new Promise((resolve) => {
         setTimeout(resolve, 300);
       });
     });
@@ -216,13 +218,13 @@ describe('useJobDetails', () => {
     let resolvePerf;
     getData.mockImplementation(
       () =>
-        new Promise(resolve => {
+        new Promise((resolve) => {
           resolveArtifacts = resolve;
         }),
     );
     PerfSeriesModel.getJobData.mockImplementation(
       () =>
-        new Promise(resolve => {
+        new Promise((resolve) => {
           resolvePerf = resolve;
         }),
     );
@@ -248,7 +250,7 @@ describe('useJobDetails', () => {
         pushList: [{ id: 10, revision: 'abc123' }],
         frameworks: perfFrameworks,
       },
-      value =>
+      (value) =>
         seen.push([
           value.jobDetails.length,
           value.perfJobDetail.length,
@@ -299,7 +301,7 @@ describe('useJobDetails', () => {
     // No render showed part of the panel only.
     expect(
       seen.filter(
-        counts => counts.join() !== '0,0,0' && counts.join() !== '1,1,1',
+        (counts) => counts.join() !== '0,0,0' && counts.join() !== '1,1,1',
       ),
     ).toEqual([]);
   });
@@ -307,7 +309,7 @@ describe('useJobDetails', () => {
   describe('for a job already opened', () => {
     const pushList = [{ id: 10, revision: 'abc123' }];
     const jobB = makeJob({ id: 2, task_id: 'TASK_B' });
-    const propsFor = selectedJob => ({
+    const propsFor = (selectedJob) => ({
       selectedJob,
       currentRepo,
       pushList,
@@ -316,7 +318,7 @@ describe('useJobDetails', () => {
 
     // Open job A, then job B, both fully loaded. `loadingRenders` collects
     // the renders that show job A loading from then on.
-    const openThenLeave = async jobA => {
+    const openThenLeave = async (jobA) => {
       const loadingRenders = [];
       const hook = renderJobDetails(propsFor(jobA), (value, props) => {
         if (props.selectedJob?.id === jobA.id && value.panelLoading) {
@@ -381,7 +383,7 @@ describe('useJobDetails', () => {
         RealPerfSeriesModel.getJobData(...args),
       );
       const artifacts = [{ name: 'public/summary.jsonl', contentLength: 10 }];
-      getData.mockImplementation(url =>
+      getData.mockImplementation((url) =>
         Promise.resolve(
           url.includes('/performance/job-data/')
             ? {
@@ -452,14 +454,11 @@ describe('useJobDetails', () => {
             detail: 'Server error',
           }),
       ],
-    ])(
-      'loads a finished job again when %s could not be loaded',
-      async (name, failOnce) => {
-        failOnce();
-        const jobA = makeJob();
-        await expectLoadedAgain(await openThenLeave(jobA), jobA);
-      },
-    );
+    ])('loads a finished job again when %s could not be loaded', async (name, failOnce) => {
+      failOnce();
+      const jobA = makeJob();
+      await expectLoadedAgain(await openThenLeave(jobA), jobA);
+    });
 
     it('loads a finished job again once its cache entry is too old', async () => {
       const jobA = makeJob();

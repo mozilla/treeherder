@@ -418,10 +418,7 @@ function ActionBar({
                   rel="noopener noreferrer"
                   href={getReftestUrl(jobLogUrl.url)}
                 >
-                  <FontAwesomeIcon
-                    icon={faChartBar}
-                    title="Reftest analyzer"
-                  />
+                  <FontAwesomeIcon icon={faChartBar} title="Reftest analyzer" />
                 </a>
               </li>
             ))}

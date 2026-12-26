@@ -492,9 +492,11 @@ function PinBoard({
               </Button>
             )}
             {enteringBugNumber && (
-              <span className={`add-related-bugs-form d-flex ${
+              <span
+                className={`add-related-bugs-form d-flex ${
                   mobile ? 'align-items-center' : 'align-items-start'
-                }`}>
+                }`}
+              >
                 <div>
                   <Form.Control
                     id="related-bug-input"

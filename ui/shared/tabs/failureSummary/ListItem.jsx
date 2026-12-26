@@ -1,4 +1,3 @@
-
 import PropTypes from 'prop-types';
 
 export default function ListItem(props) {

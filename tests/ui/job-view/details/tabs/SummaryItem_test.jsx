@@ -20,7 +20,7 @@ const suggestion = {
 const newButtonTitle =
   'number of times this error message has been seen until now (including this run)';
 
-const renderItem = props =>
+const renderItem = (props) =>
   render(
     <MemoryRouter>
       <ul>
@@ -42,7 +42,9 @@ describe('SummaryItem', () => {
     renderItem();
 
     expect(screen.getByText(/assertion failed/)).toBeInTheDocument();
-    expect(screen.getByTitle('File a bug for this failure')).toBeInTheDocument();
+    expect(
+      screen.getByTitle('File a bug for this failure'),
+    ).toBeInTheDocument();
     expect(screen.queryByTitle(newButtonTitle)).not.toBeInTheDocument();
   });
 

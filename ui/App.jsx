@@ -13,11 +13,7 @@ import ChunkErrorBoundary from './shared/ChunkErrorBoundary';
 import LoginCallback from './login-callback/LoginCallback';
 import TaskclusterCallback from './taskcluster-auth-callback/TaskclusterCallback';
 import UserGuideApp from './userguide/App';
-import {
-  isPhone,
-  prefersFullView,
-  simpleViewFor,
-} from './simple-view/phone';
+import { isPhone, prefersFullView, simpleViewFor } from './simple-view/phone';
 import treeFavicon from './img/tree_open.png';
 import logFavicon from './img/logviewerIcon.png';
 import perfFavicon from './img/line_chart.png';

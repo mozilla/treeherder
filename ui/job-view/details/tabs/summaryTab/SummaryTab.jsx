@@ -41,7 +41,11 @@ const OUTCOME_LISTS = [
     label: 'known intermittent',
     title: 'Known intermittent tests',
   },
-  { outcome: 'notFinished', label: 'not finished', title: 'Tests not finished' },
+  {
+    outcome: 'notFinished',
+    label: 'not finished',
+    title: 'Tests not finished',
+  },
 ];
 
 // A count of the summary line. With tests behind it, it is the button that
@@ -56,10 +60,7 @@ const OutcomeCount = ({ count, label, open, onToggle }) =>
       aria-controls={open ? OUTCOME_LIST_ID : undefined}
     >
       {count} {label}
-      <FontAwesomeIcon
-        icon={open ? faAngleUp : faAngleDown}
-        className="ms-1"
-      />
+      <FontAwesomeIcon icon={open ? faAngleUp : faAngleDown} className="ms-1" />
     </Button>
   ) : (
     <span className="text-muted">
@@ -176,8 +177,7 @@ const SummaryTab = ({
     setPrevSummaryIsEmpty(summaryIsEmpty);
     setShowClassic(null);
   }
-  const classicOpen =
-    !classicFoldable || (showClassic ?? classicOnlyCount > 0);
+  const classicOpen = !classicFoldable || (showClassic ?? classicOnlyCount > 0);
 
   // The tests behind the "skipped", "known intermittent" and "not finished"
   // counts, listed on a click on the count, one list at a time. The choice is
@@ -336,7 +336,8 @@ const SummaryTab = ({
                 <>
                   {', '}
                   <span className="text-muted">
-                    {otherFailures} other {otherFailures === 1 ? 'error' : 'errors'}
+                    {otherFailures} other{' '}
+                    {otherFailures === 1 ? 'error' : 'errors'}
                   </span>
                 </>
               )}
@@ -449,7 +450,9 @@ const SummaryTab = ({
               );
             })}
             {hasClassicLines && (
-              <li className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}>
+              <li
+                className={classicFoldable ? 'border-top mt-2 pt-2' : undefined}
+              >
                 {classicFoldable && (
                   <h3 className="font-size-12 mb-0">
                     <Button
@@ -479,8 +482,8 @@ const SummaryTab = ({
                     <>
                       {classicFoldable && divergence.diverged && (
                         <p className="failure-summary-line-empty text-muted mb-0">
-                          The classic failure summary below differs from the summary
-                          above.
+                          The classic failure summary below differs from the
+                          summary above.
                         </p>
                       )}
                       <NewFailuresMessage count={newClassicFailures.count} />
@@ -490,7 +493,9 @@ const SummaryTab = ({
                             key={`classic-${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
                             index={index}
                             suggestion={suggestion}
-                            showNewButton={index === newClassicFailures.firstIndex}
+                            showNewButton={
+                              index === newClassicFailures.firstIndex
+                            }
                             toggleBugFiler={() => fileBug(suggestion)}
                             toggleInternalIssueFiler={() =>
                               fileInternalIssue(suggestion)

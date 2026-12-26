@@ -153,9 +153,10 @@ const AlertHeader = ({
   const bugNumber = alertSummary.bug_number
     ? `Bug ${alertSummary.bug_number}`
     : '';
-  const bugResolution = (alertSummary.bug_resolution != null && alertSummary.issue_tracker === 1)
-    ? `(${getStatus(alertSummary.bug_resolution, bugResolutionMap)})`
-    : '';
+  const bugResolution =
+    alertSummary.bug_resolution != null && alertSummary.issue_tracker === 1
+      ? `(${getStatus(alertSummary.bug_resolution, bugResolutionMap)})`
+      : '';
 
   const performanceTags = alertSummary.performance_tags || [];
   const alertSummaryDatetime = new Date(alertSummary.push_timestamp * 1000);

@@ -101,7 +101,9 @@ describe('NotificationsMenu', () => {
     });
 
     it('renders notification link text', () => {
-      mockStoredNotifications = [createNotification({ linkText: 'Click here' })];
+      mockStoredNotifications = [
+        createNotification({ linkText: 'Click here' }),
+      ];
       render(<NotificationsMenu />);
       openDropdown();
 

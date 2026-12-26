@@ -111,7 +111,7 @@ const LegendCard = ({
     const symbols = symbolsRef.current;
 
     const index = testData.findIndex(
-      (item) => item.signature_id === series.signature_id
+      (item) => item.signature_id === series.signature_id,
     );
 
     if (index === -1) {
@@ -172,8 +172,9 @@ const LegendCard = ({
       <div className={`${series.color[0]} graph-legend-card p-3`}>
         <Button
           variant="outline-link"
-          className={`p-0 mb-0 pointer border-0 ${series.visible ? series.color[0] : 'text-muted'
-            } text-start`}
+          className={`p-0 mb-0 pointer border-0 ${
+            series.visible ? series.color[0] : 'text-muted'
+          } text-start`}
           onClick={() => addTestData('addRelatedConfigs')}
           title="Add related configurations"
         >
@@ -222,10 +223,12 @@ const LegendCard = ({
           </Button>
         )}
         <Badge> {framework} </Badge>
-        <div className="small">{`should_alert: ${series.shouldAlert !== false
-          }`}</div>
-        <div className="small">{`alert_change_type: ${series.alertChangeType === 1 ? 'absolute' : 'percentage'
-          }`}</div>
+        <div className="small">{`should_alert: ${
+          series.shouldAlert !== false
+        }`}</div>
+        <div className="small">{`alert_change_type: ${
+          series.alertChangeType === 1 ? 'absolute' : 'percentage'
+        }`}</div>
         <div className="small">{`alert_threshold: ${series.alertThreshold}`}</div>
         <div className="small">{`${series.signatureHash.slice(0, 16)}...`}</div>
       </div>
@@ -256,10 +259,16 @@ LegendCard.propTypes = {
 const areEqual = (prev, next) => {
   const seriesEqual = prev.series === next.series;
 
-  const prevWasSelected = prev.selectedDataPoint?.signature_id === prev.series.signature_id;
-  const nextIsSelected = next.selectedDataPoint?.signature_id === next.series.signature_id;
+  const prevWasSelected =
+    prev.selectedDataPoint?.signature_id === prev.series.signature_id;
+  const nextIsSelected =
+    next.selectedDataPoint?.signature_id === next.series.signature_id;
 
-  return seriesEqual && prevWasSelected === nextIsSelected && prev.frameworks === next.frameworks;
+  return (
+    seriesEqual &&
+    prevWasSelected === nextIsSelected &&
+    prev.frameworks === next.frameworks
+  );
 };
 
 export default React.memo(LegendCard, areEqual);

@@ -15,7 +15,9 @@ const changeQueryParam = (newTitle) => {
 const ComparePageTitle = ({ title, pageTitleQueryParam, defaultPageTitle }) => {
   const [inEditMode, setInEditMode] = useState(false);
   const [pageTitle, setPageTitle] = useState(pageTitleQueryParam || title);
-  const [newPageTitle, setNewPageTitle] = useState(pageTitleQueryParam || title);
+  const [newPageTitle, setNewPageTitle] = useState(
+    pageTitleQueryParam || title,
+  );
   const [tabTitle, setTabTitle] = useState(null);
 
   useEffect(() => {

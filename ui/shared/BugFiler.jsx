@@ -36,9 +36,7 @@ function computeInitialBugFilerState(props) {
       .split(' | ')
       .filter((part) => !omittedLeads.includes(part))
       .map((item) =>
-        item === 'REFTEST TEST-UNEXPECTED-PASS'
-          ? 'TEST-UNEXPECTED-PASS'
-          : item,
+        item === 'REFTEST TEST-UNEXPECTED-PASS' ? 'TEST-UNEXPECTED-PASS' : item,
       ),
   );
   const thisFailure = allFailures.map((f) => f.join(' | ')).join('\n');
@@ -155,9 +153,9 @@ function computeInitialBugFilerState(props) {
       trimParams = true;
     }
 
-    const isPerfTest = [
-      /.*browser\/base\/content\/test\/performance.*/,
-    ].some((regexp) => regexp.test(summaryString));
+    const isPerfTest = [/.*browser\/base\/content\/test\/performance.*/].some(
+      (regexp) => regexp.test(summaryString),
+    );
 
     const isLeakcheckLarge = /leakcheck large/i.test(summaryString);
 
@@ -214,13 +212,9 @@ export function BugFilerClass(props) {
     currentRepo,
   } = props;
 
-  const decisionTaskMap = usePushesStore(
-    (state) => state.decisionTaskMap,
-  );
+  const decisionTaskMap = usePushesStore((state) => state.decisionTaskMap);
 
-  const [state, setState] = useState(() =>
-    computeInitialBugFilerState(props),
-  );
+  const [state, setState] = useState(() => computeInitialBugFilerState(props));
 
   const updateState = useCallback(
     (updates) => setState((prev) => ({ ...prev, ...updates })),
@@ -504,7 +498,10 @@ export function BugFilerClass(props) {
       priority = '--';
     }
 
-    if (launchConfirmFailure && keywordsCopy.includes('intermittent-testcase')) {
+    if (
+      launchConfirmFailure &&
+      keywordsCopy.includes('intermittent-testcase')
+    ) {
       // Launch confirm failure task
       handleConfirmFailure();
       whiteboard += '[collect_confirm_failure]';
@@ -734,15 +731,9 @@ export function BugFilerClass(props) {
                 type="checkbox"
                 id="parsed-log-checkbox"
                 checked={checkedLogLinks.has('Parsed log')}
-                onChange={() =>
-                  toggleCheckedLogLink('Parsed log', parsedLog)
-                }
+                onChange={() => toggleCheckedLogLink('Parsed log', parsedLog)}
                 label={
-                  <a
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    href={parsedLog}
-                  >
+                  <a target="_blank" rel="noopener noreferrer" href={parsedLog}>
                     Include Parsed Log Link
                   </a>
                 }
@@ -752,9 +743,7 @@ export function BugFilerClass(props) {
                 type="checkbox"
                 id="full-log-checkbox"
                 checked={checkedLogLinks.has('Full log')}
-                onChange={() =>
-                  toggleCheckedLogLink('Full log', fullLog)
-                }
+                onChange={() => toggleCheckedLogLink('Full log', fullLog)}
                 label={
                   <a target="_blank" rel="noopener noreferrer" href={fullLog}>
                     Include Full Log Link
@@ -785,9 +774,7 @@ export function BugFilerClass(props) {
             <div className="d-flex flex-column">
               <Form.Label htmlFor="summary-input">Comment:</Form.Label>
               <Form.Control
-                onChange={(evt) =>
-                  updateState({ comment: evt.target.value })
-                }
+                onChange={(evt) => updateState({ comment: evt.target.value })}
                 as="textarea"
                 id="summary-input"
                 className="flex-grow-1"
@@ -864,9 +851,7 @@ export function BugFilerClass(props) {
               )}
               {!!renderedCrashSignatures.length && (
                 <div>
-                  <Form.Label htmlFor="signature-input">
-                    Signature:
-                  </Form.Label>
+                  <Form.Label htmlFor="signature-input">Signature:</Form.Label>
                   <Form.Control
                     as="textarea"
                     id="signature-input"

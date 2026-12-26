@@ -1,5 +1,3 @@
-
-
 const UserGuideFooter = function UserGuideFooter() {
   return (
     <div className="ug-footer">

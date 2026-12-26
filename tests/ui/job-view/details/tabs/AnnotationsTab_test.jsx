@@ -26,7 +26,7 @@ describe('AnnotationsTab', () => {
   // The jobs handed to the push list by the next applyNewJobs event.
   const listenForAppliedJobs = () => {
     const applied = [];
-    const onApplyNewJobs = event => applied.push(event.detail.jobs);
+    const onApplyNewJobs = (event) => applied.push(event.detail.jobs);
     window.addEventListener(thEvents.applyNewJobs, onApplyNewJobs);
     return {
       applied,

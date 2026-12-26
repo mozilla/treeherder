@@ -1,15 +1,19 @@
-
 import { NAMED_RESULTS, RING, RING_ORDER } from './constants';
 import { finishedCount } from './helpers';
 
 // Splits `ticks` across states by job count, giving any non-empty state at
 // least one tick (largest remainder).
 export const allocateTicks = (status, ticks) => {
-  const counts = Object.fromEntries(RING_ORDER.map((k) => [k, status?.[k] || 0]));
+  const counts = Object.fromEntries(
+    RING_ORDER.map((k) => [k, status?.[k] || 0]),
+  );
   counts.other = Math.max(
     0,
     finishedCount(status) -
-      RING_ORDER.filter((k) => NAMED_RESULTS.has(k)).reduce((n, k) => n + counts[k], 0),
+      RING_ORDER.filter((k) => NAMED_RESULTS.has(k)).reduce(
+        (n, k) => n + counts[k],
+        0,
+      ),
   );
   const parts = RING_ORDER.map((k) => [k, counts[k]]);
   const total = parts.reduce((n, [, c]) => n + c, 0);
@@ -37,7 +41,9 @@ const Ring = ({
   loading,
   children,
 }) => {
-  const kinds = loading ? Array(ticks).fill('loading') : allocateTicks(status, ticks);
+  const kinds = loading
+    ? Array(ticks).fill('loading')
+    : allocateTicks(status, ticks);
   const outer = 96;
   const inner = outer - Math.max(14, 1200 / ticks / 2);
 

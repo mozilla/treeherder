@@ -93,7 +93,8 @@ export default class FileBugModal extends React.Component {
                 <Row className="justify-content-left">
                   <Col className="col-6">
                     <Form.Label htmlFor="culpritBugId">
-                      {title}{requireInput ? ':' : <i> (optional): </i>}
+                      {title}
+                      {requireInput ? ':' : <i> (optional): </i>}
                       <span className="text-secondary">
                         <FontAwesomeIcon icon={faInfoCircle} title={infoText} />
                       </span>
@@ -127,7 +128,11 @@ export default class FileBugModal extends React.Component {
               <Button
                 className="btn-outline-darker-info active"
                 onClick={(event) => this.handleSubmit(event, inputValue)}
-                disabled={(invalidInput && !validated) || (requireInput && !inputValue.length) || disableButton}
+                disabled={
+                  (invalidInput && !validated) ||
+                  (requireInput && !inputValue.length) ||
+                  disableButton
+                }
                 type="submit"
               >
                 {(inputValue.length &&

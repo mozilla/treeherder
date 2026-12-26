@@ -24,7 +24,8 @@ import {
 import { thTryRepos } from '../helpers/constants';
 
 // Pattern to match crash dump files: UUID.{dmp,extra,json}
-const CRASH_DUMP_PATTERN = /^([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\.(dmp|extra|json)$/i;
+const CRASH_DUMP_PATTERN =
+  /^([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\.(dmp|extra|json)$/i;
 
 const ArtifactLink = ({ artifact, children = null }) => (
   <a
@@ -55,7 +56,9 @@ const isApkArtifact = (artifact) =>
 const ApkQrCodeModal = ({ artifact, onHide }) => (
   <Modal show={!!artifact} onHide={onHide} centered>
     <Modal.Header closeButton>
-      <Modal.Title className="font-size-16">Install on an Android device</Modal.Title>
+      <Modal.Title className="font-size-16">
+        Install on an Android device
+      </Modal.Title>
     </Modal.Header>
     {artifact && (
       <Modal.Body className="text-center">
@@ -110,7 +113,11 @@ export default class JobArtifacts extends React.PureComponent {
     this.setState((prev) => {
       const toggle = { asc: 'desc', desc: 'asc' };
       const sortDir =
-        prev.sortKey === key ? toggle[prev.sortDir] : key === 'size' ? 'desc' : 'asc';
+        prev.sortKey === key
+          ? toggle[prev.sortDir]
+          : key === 'size'
+            ? 'desc'
+            : 'asc';
       return { sortKey: key, sortDir };
     });
   };
@@ -136,7 +143,9 @@ export default class JobArtifacts extends React.PureComponent {
 
   shouldShowPernoscoLink(repoName, selectedJob) {
     return (
-      (thTryRepos.includes(repoName) || repoName === 'autoland' || repoName === 'enterprise-firefox-pr') &&
+      (thTryRepos.includes(repoName) ||
+        repoName === 'autoland' ||
+        repoName === 'enterprise-firefox-pr') &&
       selectedJob &&
       selectedJob.task_id &&
       selectedJob.result === 'testfailed' &&
@@ -220,8 +229,12 @@ export default class JobArtifacts extends React.PureComponent {
     const mul = sortDir === 'asc' ? 1 : -1;
     const sortedDetails = rows.sort((a, b) => {
       if (sortKey === 'size') {
-        const av = Number.isFinite(a.contentLength) ? a.contentLength : -Infinity;
-        const bv = Number.isFinite(b.contentLength) ? b.contentLength : -Infinity;
+        const av = Number.isFinite(a.contentLength)
+          ? a.contentLength
+          : -Infinity;
+        const bv = Number.isFinite(b.contentLength)
+          ? b.contentLength
+          : -Infinity;
         return (av - bv) * mul;
       }
       if (sortKey === 'expires') {
@@ -259,7 +272,11 @@ export default class JobArtifacts extends React.PureComponent {
             <thead>
               <tr>
                 {this.sortHeader('name', 'Name')}
-                {this.sortHeader('expires', 'Expires in', 'text-nowrap text-end')}
+                {this.sortHeader(
+                  'expires',
+                  'Expires in',
+                  'text-nowrap text-end',
+                )}
                 {this.sortHeader('size', 'Size', 'text-end')}
               </tr>
             </thead>
@@ -271,7 +288,10 @@ export default class JobArtifacts extends React.PureComponent {
                   return (
                     <tr key={line.url}>
                       <td>
-                        <CellLink href={viewerUrl} label="Open in crash viewer" />
+                        <CellLink
+                          href={viewerUrl}
+                          label="Open in crash viewer"
+                        />
                         <ArtifactLink artifact={crash.dmp} />
                         {crash.extra && (
                           <>
@@ -297,14 +317,20 @@ export default class JobArtifacts extends React.PureComponent {
                         className="text-end text-nowrap text-muted"
                         title={formatExpiresTooltip(line.expires)}
                       >
-                        <CellLink href={viewerUrl} label="Open in crash viewer" />
+                        <CellLink
+                          href={viewerUrl}
+                          label="Open in crash viewer"
+                        />
                         <span>{formatExpires(line.expires)}</span>
                       </td>
                       <td
                         className="text-end text-nowrap text-muted"
                         title={formatSizeTooltip(line.contentLength)}
                       >
-                        <CellLink href={viewerUrl} label="Open in crash viewer" />
+                        <CellLink
+                          href={viewerUrl}
+                          label="Open in crash viewer"
+                        />
                         <span>{formatByteSize(line.contentLength)}</span>
                       </td>
                     </tr>
@@ -323,7 +349,9 @@ export default class JobArtifacts extends React.PureComponent {
                 return (
                   <tr key={line.url}>
                     <td>
-                      {primaryUrl && <CellLink href={primaryUrl} label={primaryTitle} />}
+                      {primaryUrl && (
+                        <CellLink href={primaryUrl} label={primaryTitle} />
+                      )}
                       {line.path && (
                         <span className="text-muted">{line.path}/</span>
                       )}
@@ -361,14 +389,18 @@ export default class JobArtifacts extends React.PureComponent {
                       className="text-end text-nowrap text-muted"
                       title={formatExpiresTooltip(line.expires)}
                     >
-                      {primaryUrl && <CellLink href={primaryUrl} label={primaryTitle} />}
+                      {primaryUrl && (
+                        <CellLink href={primaryUrl} label={primaryTitle} />
+                      )}
                       <span>{formatExpires(line.expires)}</span>
                     </td>
                     <td
                       className="text-end text-nowrap text-muted"
                       title={formatSizeTooltip(line.contentLength)}
                     >
-                      {primaryUrl && <CellLink href={primaryUrl} label={primaryTitle} />}
+                      {primaryUrl && (
+                        <CellLink href={primaryUrl} label={primaryTitle} />
+                      )}
                       <span>{formatByteSize(line.contentLength)}</span>
                     </td>
                   </tr>

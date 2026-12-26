@@ -417,9 +417,9 @@ test.describe('Jobs View', () => {
     await expect(lastJob).toBeVisible();
     const row = lastJob.locator('xpath=ancestor::td[1]');
     expect((await row.boundingBox()).height).toBeGreaterThan(60);
-    expect(
-      await jobs.evaluate((el) => el.scrollWidth <= el.clientWidth),
-    ).toBe(true);
+    expect(await jobs.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
   });
 
   test('mobile pinning stays on the job and resets for the next job', async ({
@@ -441,7 +441,9 @@ test.describe('Jobs View', () => {
     const pinboardToggle = sheet.getByRole('button', {
       name: 'Show pinboard (1 pinned)',
     });
-    await expect(pinboardToggle.locator('[data-icon="caret-down"]')).toBeVisible();
+    await expect(
+      pinboardToggle.locator('[data-icon="caret-down"]'),
+    ).toBeVisible();
     await pinboardToggle.click();
     await expect(sheet.locator('#pinboard-panel')).toBeVisible();
     await expect(
@@ -469,17 +471,17 @@ test.describe('Jobs View', () => {
     // The job is held back, and its task lists test groups: the Test Groups
     // tab only arrives once the job is loaded.
     let releaseJob;
-    const jobReleased = new Promise(resolve => {
+    const jobReleased = new Promise((resolve) => {
       releaseJob = resolve;
     });
     await page.route(
       new RegExp(`/api/project/autoland/jobs/${BUILD_JOB.id}/$`),
-      async route => {
+      async (route) => {
         await jobReleased;
         return route.fulfill(json(BUILD_JOB));
       },
     );
-    await page.route(`**/api/queue/v1/task/${BUILD_JOB.task_id}`, route =>
+    await page.route(`**/api/queue/v1/task/${BUILD_JOB.task_id}`, (route) =>
       route.fulfill(
         json({
           ...taskDefinition,
@@ -513,10 +515,10 @@ test.describe('Jobs View', () => {
     // The stylesheet alone hides the other tabs: TabsPanel hides them too,
     // but only a moment after they render.
     expect(
-      await tabs.evaluateAll(all =>
+      await tabs.evaluateAll((all) =>
         all
-          .filter(tab => !tab.classList.contains('selected-tab'))
-          .map(tab => {
+          .filter((tab) => !tab.classList.contains('selected-tab'))
+          .map((tab) => {
             tab.style.display = '';
             return getComputedStyle(tab).display;
           }),
@@ -533,11 +535,18 @@ test.describe('Jobs View', () => {
     await page.getByTestId('job-btn').filter({ hasText: 'B' }).first().click();
     await expect(title).toHaveCSS('font-size', '14px');
     expect(
-      (await page.locator('.mobile-job-details .offcanvas-header').boundingBox())
-        .height,
+      (
+        await page
+          .locator('.mobile-job-details .offcanvas-header')
+          .boundingBox()
+      ).height,
     ).toBeLessThanOrEqual(36);
 
-    await page.getByTestId('job-btn').filter({ hasText: 'Cpp' }).first().click();
+    await page
+      .getByTestId('job-btn')
+      .filter({ hasText: 'Cpp' })
+      .first()
+      .click();
     await expect(title).toContainText('jittest');
     expect(
       await title.evaluate(
@@ -627,9 +636,10 @@ test.describe('Jobs View', () => {
     const seeAlsoBox = await seeAlso.boundingBox();
     expect(seeAlsoBox.y).toBeGreaterThan(regressedBox.y + regressedBox.height);
     expect(regressedBox.width).toBeGreaterThan(250);
-    await expect(
-      page.getByRole('button', { name: 'Find Product' }),
-    ).toHaveCSS('height', '30px');
+    await expect(page.getByRole('button', { name: 'Find Product' })).toHaveCSS(
+      'height',
+      '30px',
+    );
   });
 
   test('mobile Similar Jobs opens details from a list row', async ({

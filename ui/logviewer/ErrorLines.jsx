@@ -24,9 +24,7 @@ const ErrorLines = React.memo(
                 className={`error-line pointable small${isSelected ? ' error-line-selected' : ''}`}
               >
                 <td className="error-line-indicator">
-                  {isSelected && (
-                    <FontAwesomeIcon icon={faCaretRight} />
-                  )}
+                  {isSelected && <FontAwesomeIcon icon={faCaretRight} />}
                 </td>
                 <td
                   className={`badge pb-1 pe-1 rounded-0 ${isSelected ? 'text-bg-warning' : 'text-bg-secondary'}`}

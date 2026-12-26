@@ -11,7 +11,10 @@ import { queued } from './hooks';
 import { JobFailures } from './JobSummary';
 
 const Chevron = ({ open }) => (
-  <span className={`sv-chevron${open ? ' sv-chevron-open' : ''}`} aria-hidden="true" />
+  <span
+    className={`sv-chevron${open ? ' sv-chevron-open' : ''}`}
+    aria-hidden="true"
+  />
 );
 
 const JobTile = ({ jobId, repo, revision, under, children }) => {
@@ -70,7 +73,9 @@ export const FailureList = ({ jobs, repo, revision }) => {
   return [...groups.values()].map(({ name, jobs: runs }) => {
     const { dir, file } = splitTestPath(name);
     const where = [
-      ...new Set(runs.map((j) => `${platformName(j.platform)} ${j.platformOption}`)),
+      ...new Set(
+        runs.map((j) => `${platformName(j.platform)} ${j.platformOption}`),
+      ),
     ].join(', ');
     return (
       <JobTile
