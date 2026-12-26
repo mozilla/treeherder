@@ -14,7 +14,7 @@ const TabPlaceholder = ({ label = 'Loading' }) => (
     aria-label={label}
     aria-busy="true"
   >
-    {LINE_WIDTHS.map(width => (
+    {LINE_WIDTHS.map((width) => (
       <span
         key={width}
         className="details-placeholder-line"

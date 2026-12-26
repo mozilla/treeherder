@@ -154,32 +154,40 @@ AnnotationsTable.propTypes = {
   classificationMap: PropTypes.shape({}).isRequired,
 };
 
-function AnnotationsTab({ classifications, classificationMap, bugs, selectedJobFull }) {
-  const deleteClassification = useCallback(async (classification) => {
-    recalculateUnclassifiedCounts();
+function AnnotationsTab({
+  classifications,
+  classificationMap,
+  bugs,
+  selectedJobFull,
+}) {
+  const deleteClassification = useCallback(
+    async (classification) => {
+      recalculateUnclassifiedCounts();
 
-    const { failureStatus } = await classification.destroy();
+      const { failureStatus } = await classification.destroy();
 
-    if (!failureStatus) {
-      notify('Classification successfully deleted', 'success');
-      // Dispatch applyNewJobs so Push components re-render the JobButton.
-      // A copy goes out: the job of the panel is kept in the details cache,
-      // which brings it in line once the push list says it is unclassified.
-      const unclassifiedJob = {
-        ...selectedJobFull,
-        failure_classification_id: 1,
-      };
-      const jobsByPush = { [selectedJobFull.push_id]: [unclassifiedJob] };
-      window.dispatchEvent(
-        new CustomEvent(thEvents.applyNewJobs, {
-          detail: { jobs: jobsByPush },
-        }),
-      );
-      window.dispatchEvent(new CustomEvent(thEvents.classificationChanged));
-    } else {
-      notify('Classification deletion failed', 'danger', { sticky: true });
-    }
-  }, [selectedJobFull]);
+      if (!failureStatus) {
+        notify('Classification successfully deleted', 'success');
+        // Dispatch applyNewJobs so Push components re-render the JobButton.
+        // A copy goes out: the job of the panel is kept in the details cache,
+        // which brings it in line once the push list says it is unclassified.
+        const unclassifiedJob = {
+          ...selectedJobFull,
+          failure_classification_id: 1,
+        };
+        const jobsByPush = { [selectedJobFull.push_id]: [unclassifiedJob] };
+        window.dispatchEvent(
+          new CustomEvent(thEvents.applyNewJobs, {
+            detail: { jobs: jobsByPush },
+          }),
+        );
+        window.dispatchEvent(new CustomEvent(thEvents.classificationChanged));
+      } else {
+        notify('Classification deletion failed', 'danger', { sticky: true });
+      }
+    },
+    [selectedJobFull],
+  );
 
   const deleteBug = useCallback(async (bug) => {
     const { failureStatus } = await bug.destroy();

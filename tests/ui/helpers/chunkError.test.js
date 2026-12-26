@@ -49,14 +49,17 @@ describe('chunkError helper', () => {
     });
 
     it('returns true for Safari\'s "Importing a module script failed" message', () => {
-      const error = chunkError('Importing a module script failed.', 'TypeError');
+      const error = chunkError(
+        'Importing a module script failed.',
+        'TypeError',
+      );
       expect(isChunkLoadError(error)).toBe(true);
     });
 
     it('returns false for an ordinary application error', () => {
-      expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(
-        false,
-      );
+      expect(
+        isChunkLoadError(new Error('Cannot read properties of undefined')),
+      ).toBe(false);
     });
 
     it('returns false for null/undefined', () => {
@@ -84,11 +87,14 @@ describe('chunkError helper', () => {
     });
 
     it('reloads once when a chunk error is seen for the first time', () => {
-      const reloaded = reloadOnChunkError(chunkError('Loading chunk 1 failed.'), {
-        storage,
-        location,
-        now: 1000,
-      });
+      const reloaded = reloadOnChunkError(
+        chunkError('Loading chunk 1 failed.'),
+        {
+          storage,
+          location,
+          now: 1000,
+        },
+      );
 
       expect(reloaded).toBe(true);
       expect(location.reload).toHaveBeenCalledTimes(1);
@@ -105,11 +111,14 @@ describe('chunkError helper', () => {
 
       // The reloaded page immediately fails again (e.g. a corrupt immutable
       // cache entry that a normal reload cannot bust). We must NOT loop.
-      const reloaded = reloadOnChunkError(chunkError('Loading chunk 1 failed.'), {
-        storage,
-        location,
-        now: 3000,
-      });
+      const reloaded = reloadOnChunkError(
+        chunkError('Loading chunk 1 failed.'),
+        {
+          storage,
+          location,
+          now: 3000,
+        },
+      );
 
       expect(reloaded).toBe(false);
       expect(location.reload).not.toHaveBeenCalled();
@@ -123,11 +132,14 @@ describe('chunkError helper', () => {
       });
       location.reload.mockClear();
 
-      const reloaded = reloadOnChunkError(chunkError('Loading chunk 9 failed.'), {
-        storage,
-        location,
-        now: 1000 + 60 * 1000,
-      });
+      const reloaded = reloadOnChunkError(
+        chunkError('Loading chunk 9 failed.'),
+        {
+          storage,
+          location,
+          now: 1000 + 60 * 1000,
+        },
+      );
 
       expect(reloaded).toBe(true);
       expect(location.reload).toHaveBeenCalledTimes(1);

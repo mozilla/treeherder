@@ -445,7 +445,7 @@ test('filterValidAlerts returns only valid alerts (acknowledged, untriaged, and 
   const validAlerts = dropdown.filterValidAlerts();
 
   expect(validAlerts).toHaveLength(3);
-  expect(validAlerts.map(a => a.id)).toEqual([1, 2, 3]);
+  expect(validAlerts.map((a) => a.id)).toEqual([1, 2, 3]);
 });
 
 test('filterValidAlerts defaults to an empty array if filteredAlerts is undefined', () => {

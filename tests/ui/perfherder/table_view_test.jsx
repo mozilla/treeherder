@@ -1,4 +1,3 @@
-
 import { render, cleanup } from '@testing-library/react';
 
 import TableView from '../../../ui/perfherder/graphs/TableView';

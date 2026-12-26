@@ -1,4 +1,3 @@
-
 import fetchMock from 'fetch-mock';
 import { MemoryRouter } from 'react-router';
 import {

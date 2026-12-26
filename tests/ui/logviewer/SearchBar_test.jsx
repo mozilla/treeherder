@@ -40,13 +40,7 @@ describe('SearchBar', () => {
   });
 
   test('displays match count', () => {
-    render(
-      <SearchBar
-        {...defaultProps}
-        searchTerm="test"
-        matchCount={42}
-      />,
-    );
+    render(<SearchBar {...defaultProps} searchTerm="test" matchCount={42} />);
 
     expect(screen.getByText('42 matches')).toBeInTheDocument();
   });
@@ -82,9 +76,7 @@ describe('SearchBar', () => {
 
   test('Enter calls onFilter when there are matches', () => {
     const onFilter = jest.fn();
-    render(
-      <SearchBar {...defaultProps} matchCount={5} onFilter={onFilter} />,
-    );
+    render(<SearchBar {...defaultProps} matchCount={5} onFilter={onFilter} />);
 
     const input = screen.getByPlaceholderText('Search');
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -112,11 +104,7 @@ describe('SearchBar', () => {
   test('Escape calls onClearFilter when filtered', () => {
     const onClearFilter = jest.fn();
     render(
-      <SearchBar
-        {...defaultProps}
-        onClearFilter={onClearFilter}
-        isFiltered
-      />,
+      <SearchBar {...defaultProps} onClearFilter={onClearFilter} isFiltered />,
     );
 
     const input = screen.getByPlaceholderText('Search');

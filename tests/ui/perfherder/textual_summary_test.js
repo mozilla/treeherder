@@ -128,9 +128,7 @@ describe('getChangesSummary', () => {
         [getAlert(1, {}, 20.16), getAlert(2, { suite: 'nytimes' }, 0.78)],
         [improvement(3, 5)],
       ),
-    ).toBe(
-      '**2 regressions and 1 improvement** on 2 tests across 1 platform',
-    );
+    ).toBe('**2 regressions and 1 improvement** on 2 tests across 1 platform');
   });
 
   test('handles a single regression and improvements only', () => {
@@ -228,9 +226,7 @@ describe('change direction', () => {
     ]);
 
     expect(row).toMatch(/^\| \[▼1%\]/);
-    expect(row).toContain(
-      `15.6${valueSeparator}15.4 | -0.2 |`,
-    );
+    expect(row).toContain(`15.6${valueSeparator}15.4 | -0.2 |`);
   });
 });
 
@@ -468,7 +464,9 @@ describe('TextualSummary markdown', () => {
       .filter((line) => line.startsWith('|'));
 
     expect(header).toContain('**Performance Profiles**');
-    expect(withProfile).toMatch(/\| \[Before\]\([^)]+\)\/\[After\]\([^)]+\) \|$/);
+    expect(withProfile).toMatch(
+      /\| \[Before\]\([^)]+\)\/\[After\]\([^)]+\) \|$/,
+    );
     expect(withoutProfile).toMatch(/ \| - \|$/);
   });
 
@@ -670,7 +668,13 @@ describe('agent data', () => {
       [getAlert(1)],
       summaryWithRevisions,
       null,
-      [{ id: 1, prev_profile_url: 'https://before.zip', profile_url: 'https://after.zip' }],
+      [
+        {
+          id: 1,
+          prev_profile_url: 'https://before.zip',
+          profile_url: 'https://after.zip',
+        },
+      ],
     ).getAgentData();
 
     expect(data.alerts[0].profile_urls).toEqual({
@@ -727,7 +731,10 @@ describe('agent data', () => {
     });
 
     expect(
-      getAgentCommit({ revision: 'abc123', comments: 'No bug here' }, repoModel),
+      getAgentCommit(
+        { revision: 'abc123', comments: 'No bug here' },
+        repoModel,
+      ),
     ).toEqual({
       revision: 'abc123',
       author: null,

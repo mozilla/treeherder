@@ -105,7 +105,13 @@ const JobButtonComponent = forwardRef(function JobButtonComponent(
 
   attributes.className = classes.join(' ');
   return (
-    <button type="button" ref={buttonRef} onMouseEnter={state === 'running' ? onMouseEnter : undefined} {...attributes} data-testid="job-btn">
+    <button
+      type="button"
+      ref={buttonRef}
+      onMouseEnter={state === 'running' ? onMouseEnter : undefined}
+      {...attributes}
+      data-testid="job-btn"
+    >
       {jobTypeSymbol}
       {classifiedIcon && (
         <FontAwesomeIcon

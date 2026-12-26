@@ -290,7 +290,6 @@ export default class AlertActionPanel extends React.Component {
               tooltipText="Reassign selected alerts to another alert summary on the same branch"
             />
           </Col>
-
         </Row>
       </div>
     );

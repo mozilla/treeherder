@@ -218,10 +218,7 @@ const BugDetailsView = (props) => {
             <title>{`Bug ${bug}${summary ? ` - ${summary}` : ''}`}</title>
             <Col xs="12" className="text-left">
               <Breadcrumb className="bg-white">
-                <BreadcrumbItem
-                  href="/"
-                  title="Treeherder home page"
-                >
+                <BreadcrumbItem href="/" title="Treeherder home page">
                   Treeherder
                 </BreadcrumbItem>
                 <BreadcrumbItem
@@ -239,47 +236,49 @@ const BugDetailsView = (props) => {
               </Breadcrumb>
             </Col>
           </Row>
-          {!errorMessages.length && !tableFailureStatus && !graphFailureStatus && (
-            <React.Fragment>
-              <Row>
-                <Col xs="12" className="mx-auto">
-                  <h1>
-                    <span>Details for Bug </span>
-                    {bug && (
-                      <a
-                        href={`https://bugzilla.mozilla.org/show_bug.cgi?id=${bug}`}
-                      >
-                        {bug}
-                      </a>
-                    )}
-                  </h1>
-                </Col>
-              </Row>
-              <Row>
-                <Col xs="12" className="mx-auto">
-                  <p className="subheader">{`${prettyDate(
-                    startday,
-                  )} to ${prettyDate(endday)} UTC`}</p>
-                </Col>
-              </Row>
-              {summary && (
-                <Row>
-                  <Col xs="4" className="mx-auto">
-                    <p className="text-secondary text-center">{summary}</p>
-                  </Col>
-                </Row>
-              )}
-              {tableData.length > 0 && (
+          {!errorMessages.length &&
+            !tableFailureStatus &&
+            !graphFailureStatus && (
+              <React.Fragment>
                 <Row>
                   <Col xs="12" className="mx-auto">
-                    <p className="text-secondary">
-                      {tableData.length} total failures
-                    </p>
+                    <h1>
+                      <span>Details for Bug </span>
+                      {bug && (
+                        <a
+                          href={`https://bugzilla.mozilla.org/show_bug.cgi?id=${bug}`}
+                        >
+                          {bug}
+                        </a>
+                      )}
+                    </h1>
                   </Col>
                 </Row>
-              )}
-            </React.Fragment>
-          )}
+                <Row>
+                  <Col xs="12" className="mx-auto">
+                    <p className="subheader">{`${prettyDate(
+                      startday,
+                    )} to ${prettyDate(endday)} UTC`}</p>
+                  </Col>
+                </Row>
+                {summary && (
+                  <Row>
+                    <Col xs="4" className="mx-auto">
+                      <p className="text-secondary text-center">{summary}</p>
+                    </Col>
+                  </Row>
+                )}
+                {tableData.length > 0 && (
+                  <Row>
+                    <Col xs="12" className="mx-auto">
+                      <p className="text-secondary">
+                        {tableData.length} total failures
+                      </p>
+                    </Col>
+                  </Row>
+                )}
+              </React.Fragment>
+            )}
         </React.Fragment>
       }
       table={

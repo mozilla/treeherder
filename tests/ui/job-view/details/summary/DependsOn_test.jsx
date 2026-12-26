@@ -25,15 +25,37 @@ const build = job({
   state: 'running',
   resultStatus: 'running',
 });
-const signing = job({ id: 2, task_id: 'SIGN', job_type_name: 'build-signing-linux64/opt' });
-const signingRetry = job({ id: 3, task_id: 'SIGN', retry_id: 1, job_type_name: 'build-signing-linux64/opt' });
-const unrelated = job({ id: 4, task_id: 'OTHER', job_type_name: 'test-linux64/opt-xpcshell-1' });
-const earlierPush = job({ id: 5, push_id: 9, task_id: 'TOOLCHAIN', job_type_name: 'toolchain-linux64-clang' });
+const signing = job({
+  id: 2,
+  task_id: 'SIGN',
+  job_type_name: 'build-signing-linux64/opt',
+});
+const signingRetry = job({
+  id: 3,
+  task_id: 'SIGN',
+  retry_id: 1,
+  job_type_name: 'build-signing-linux64/opt',
+});
+const unrelated = job({
+  id: 4,
+  task_id: 'OTHER',
+  job_type_name: 'test-linux64/opt-xpcshell-1',
+});
+const earlierPush = job({
+  id: 5,
+  push_id: 9,
+  task_id: 'TOOLCHAIN',
+  job_type_name: 'toolchain-linux64-clang',
+});
 
 describe('findDependencies', () => {
   it('names dependencies that are jobs, unfinished first, latest run only', () => {
     const jobMap = { 1: signing, 2: build, 3: signingRetry, 4: unrelated };
-    const { jobs, others } = findDependencies(['SIGN', 'BUILD', 'DOCKER'], 10, jobMap);
+    const { jobs, others } = findDependencies(
+      ['SIGN', 'BUILD', 'DOCKER'],
+      10,
+      jobMap,
+    );
 
     expect(jobs).toEqual([build, signingRetry]);
     expect(others).toBe(1);
@@ -52,11 +74,15 @@ describe('findDependencies', () => {
 
 describe('DependsOn', () => {
   beforeEach(() => {
-    usePushesStore.setState({ jobMap: { 1: build, 4: unrelated, 5: earlierPush } });
+    usePushesStore.setState({
+      jobMap: { 1: build, 4: unrelated, 5: earlierPush },
+    });
   });
 
   it('lists the jobs a job waits on, and counts the rest', () => {
-    render(<DependsOn taskIds={['BUILD', 'TOOLCHAIN', 'DOCKER']} pushId={10} />);
+    render(
+      <DependsOn taskIds={['BUILD', 'TOOLCHAIN', 'DOCKER']} pushId={10} />,
+    );
 
     expect(screen.getByTestId('depends-on')).toHaveTextContent(
       'Depends on: build-linux64/opt (running), and 2 tasks not in this push',

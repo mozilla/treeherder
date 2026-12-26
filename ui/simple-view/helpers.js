@@ -39,7 +39,10 @@ export const authorName = (push) => {
 
 export const fetchPushes = (repo, author, count = PUSH_LIST_COUNT) =>
   getData(
-    getProjectUrl(`${pushEndpoint}${createQueryParams({ author, count })}`, repo),
+    getProjectUrl(
+      `${pushEndpoint}${createQueryParams({ author, count })}`,
+      repo,
+    ),
   );
 
 export const fetchPush = (repo, revision) =>
@@ -49,7 +52,8 @@ export const fetchPush = (repo, revision) =>
 
 // Background loaders treat a dropped connection like an error response:
 // resolve null and keep showing the last good data.
-export const orNull = (load) =>
+export const orNull =
+  (load) =>
   async (...args) => {
     try {
       return await load(...args);
@@ -81,7 +85,10 @@ export const resultWord = (result) => RESULT_WORDS[result] || result;
 export const plural = (n, one, many = `${one}s`) => (n === 1 ? one : many);
 
 export const ago = (epochSeconds) => {
-  const minutes = Math.max(0, Math.round(Date.now() / 1000 - epochSeconds) / 60);
+  const minutes = Math.max(
+    0,
+    Math.round(Date.now() / 1000 - epochSeconds) / 60,
+  );
   if (minutes < 1) return TIME.justNow;
   if (minutes < 60) return TIME.minutesAgo(Math.round(minutes));
   const hours = minutes / 60;
@@ -167,10 +174,18 @@ const minutesUntil = (ms, now = Date.now()) =>
   Math.max(1, Math.round((ms - now) / 60000));
 
 const buildName = (name) =>
-  ETA.buildName(name.replace(/^build-/, '').replace(/\/.*$/, '').replace(/-/g, ' '));
+  ETA.buildName(
+    name
+      .replace(/^build-/, '')
+      .replace(/\/.*$/, '')
+      .replace(/-/g, ' '),
+  );
 
 // Null when the model has nothing honest to say.
-export const describeEta = (eta, { started = false, now = Date.now() } = {}) => {
+export const describeEta = (
+  eta,
+  { started = false, now = Date.now() } = {},
+) => {
   if (!eta) return null;
   if (eta.confidence === 'firm') {
     const soon = eta.mostAt <= now;

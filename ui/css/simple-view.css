@@ -1,4 +1,3 @@
-
 body.sv-body {
   --sv-bg: var(--bs-body-bg);
   --sv-surface: var(--bs-body-bg);
@@ -36,10 +35,18 @@ body.sv-body {
   --sv-info-bg: var(--bs-info-bg-subtle);
   --sv-info-ink: var(--bs-info-text-emphasis);
   --sv-success: color-mix(in srgb, var(--status-success) 75%, var(--bs-white));
-  --sv-success-text: color-mix(in srgb, var(--status-success) 60%, var(--bs-white));
+  --sv-success-text: color-mix(
+    in srgb,
+    var(--status-success) 60%,
+    var(--bs-white)
+  );
   --sv-running: var(--bs-body-color);
   --sv-retry: color-mix(in srgb, var(--status-retry) 65%, var(--bs-white));
-  --sv-failure-text: color-mix(in srgb, var(--status-testfailed) 80%, var(--bs-white));
+  --sv-failure-text: color-mix(
+    in srgb,
+    var(--status-testfailed) 80%,
+    var(--bs-white)
+  );
 }
 
 [data-bs-theme='dark'] .sv-tone-running {
@@ -615,7 +622,8 @@ body.sv-body {
 
 .sv-failure-message {
   margin: 8px 0 0;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+  font-family:
+    ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
   font-size: 13px;
   line-height: 1.45;
   word-break: break-word;
@@ -1085,8 +1093,8 @@ body.sv-body {
 }
 
 .sv-cascade {
-  animation: sv-rise 0.45s cubic-bezier(0.25, 0.6, 0.3, 1)
-    calc(var(--i) * 45ms) both;
+  animation: sv-rise 0.45s cubic-bezier(0.25, 0.6, 0.3, 1) calc(var(--i) * 45ms)
+    both;
 }
 
 @keyframes sv-pulse {

@@ -3,11 +3,7 @@ import { useState, useEffect } from 'react';
 import { formatArtifacts } from '../helpers/display';
 import { getData } from '../helpers/http';
 import { isReftest } from '../helpers/job';
-import {
-  getArtifactsUrl,
-  getJobsUrl,
-  getReftestUrl,
-} from '../helpers/url';
+import { getArtifactsUrl, getJobsUrl, getReftestUrl } from '../helpers/url';
 import { getAllUrlParams } from '../helpers/location';
 import JobModel from '../models/job';
 import PushModel from '../models/push';
@@ -18,7 +14,9 @@ const startArtifactsRequests = (taskId, run, rootUrl, repoName) => {
   const jobArtifactsPromise = getData(getArtifactsUrl(params));
 
   let builtFromArtifactPromise;
-  if (['comm-autoland', 'comm-central', 'try-comm-central'].includes(repoName)) {
+  if (
+    ['comm-autoland', 'comm-central', 'try-comm-central'].includes(repoName)
+  ) {
     builtFromArtifactPromise = getData(
       getArtifactsUrl({
         ...params,

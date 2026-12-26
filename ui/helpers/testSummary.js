@@ -404,7 +404,7 @@ const sourceLocationOf = (record, display = false) => {
 // One frame of a sanitizer report's `stack`: "<function> <file>:<line>:<col>"
 // (repo-relative), or "<function> <module>+<offset>" when the frame has no
 // source location.
-const frameLineOf = frame => {
+const frameLineOf = (frame) => {
   if (typeof frame === 'string') return frame;
   if (!frame || typeof frame !== 'object') return '';
   let location = null;
@@ -424,14 +424,14 @@ const frameLineOf = frame => {
 // as the TBPL formatter prints it, or the frame list of a sanitizer report.
 // Indentation is kept (a Python traceback's code lines); blank lines (the
 // trailing newline, the gaps of a traceback) are dropped.
-const stackLinesOf = stack => {
+const stackLinesOf = (stack) => {
   let lines = [];
   if (typeof stack === 'string') {
     lines = stack.split(PYTHON_LINE_BREAK_RE);
   } else if (Array.isArray(stack)) {
     lines = stack.map(frameLineOf);
   }
-  return lines.map(line => line.trimEnd()).filter(line => line.trim());
+  return lines.map((line) => line.trimEnd()).filter((line) => line.trim());
 };
 
 // Most lines of a stack shown over its failure line: a tooltip does not
@@ -440,7 +440,7 @@ export const MAX_STACK_LINES = 30;
 
 // The text shown over a failure line for its record's `stack`, or null when
 // it has none.
-const stackTextOf = stack => {
+const stackTextOf = (stack) => {
   const lines = stackLinesOf(stack);
   if (!lines.length) return null;
   if (lines.length <= MAX_STACK_LINES) return lines.join('\n');
@@ -507,7 +507,10 @@ const lsanLeakLine = (record) => {
 // The minidump name TbplFormatter.crash puts after PROCESS-CRASH: the file
 // name of the record's `minidump_path`, less its extension.
 const minidumpNameOf = (minidumpPath) =>
-  (minidumpPath || '').split(/[\\/]/).pop().replace(/\.[^.]*$/, '') || null;
+  (minidumpPath || '')
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.[^.]*$/, '') || null;
 
 // The first line TbplFormatter.crash prints for a crash, which the classic
 // Failure Summary shows: the message the Summary tab shows and that classic
@@ -540,7 +543,7 @@ const crashLineOf = (record) => {
 // that it will run again at the end: it gives TIMEOUT as the expected status,
 // so mozlog leaves `expected` out, and nothing flags the retry. Only a suite
 // that never ended makes it a retry that did not run.
-const isUnflaggedRetry = record =>
+const isUnflaggedRetry = (record) =>
   record.status === 'TIMEOUT' &&
   !('expected' in record) &&
   !('will_retry' in record) &&
@@ -675,7 +678,7 @@ export const buildTestSummary = (content) => {
   let suiteCount = 0;
   let currentSuite = null;
   const endedSuites = new Set();
-  const suiteNeverEnded = suite => suite !== null && !endedSuites.has(suite);
+  const suiteNeverEnded = (suite) => suite !== null && !endedSuites.has(suite);
   // The suite each result was given in.
   const suiteOf = new WeakMap();
   // Results of a `test_start` no `test_end` followed.
@@ -973,8 +976,7 @@ export const buildTestSummary = (content) => {
           .filter((part) => part.trim());
         if (!message) return;
         const tokens = message.split(' | ');
-        const scope =
-          tokens.length > 1 ? tokens[tokens.length - 1].trim() : '';
+        const scope = tokens.length > 1 ? tokens[tokens.length - 1].trim() : '';
         recordHarnessLine({
           message,
           moreLines,
@@ -995,7 +997,9 @@ export const buildTestSummary = (content) => {
         // test. The test path is unknown between tests.
         if (!line.message) return;
         const location = sourceLocationOf(line, true);
-        const detail = location ? `${line.message} at ${location}` : line.message;
+        const detail = location
+          ? `${line.message} at ${location}`
+          : line.message;
         const message = line.test
           ? `UndefinedBehaviorSanitizer | ${line.test} | ${detail}`
           : `UndefinedBehaviorSanitizer | ${detail}`;
@@ -1098,7 +1102,7 @@ export const buildTestSummary = (content) => {
   // flagged `will_retry` with no run after it says so on its own; the end
   // xpcshell logs for a timeout it will retry is only told from an expected
   // timeout by its suite never ending.
-  const notFinishedReason = result => {
+  const notFinishedReason = (result) => {
     const cut = suiteNeverEnded(suiteOf.get(result) ?? null);
     if (incompleteResults.has(result)) return cut ? INTERRUPTED : null;
     if (retryFlagged.has(result)) {
@@ -1433,14 +1437,15 @@ const comparableLine = (search) =>
  * @returns {typeof failureSuggestions} the same suggestions, bugs attached.
  */
 export const matchBugSuggestions = (failureSuggestions, bugSuggestions) => {
-  if (!failureSuggestions || !failureSuggestions.length) return failureSuggestions;
+  if (!failureSuggestions || !failureSuggestions.length)
+    return failureSuggestions;
   if (!bugSuggestions || !bugSuggestions.length) {
     failureSuggestions.forEach(decorateBugs);
     return failureSuggestions;
   }
 
   // The text a summary line is matched on: the classic one when it differs.
-  const textOf = suggestion =>
+  const textOf = (suggestion) =>
     normalizeSearchLine(suggestion.classicLine ?? suggestion.search);
 
   const classicByLine = new Map();
@@ -1453,7 +1458,7 @@ export const matchBugSuggestions = (failureSuggestions, bugSuggestions) => {
   // carries the bugs: a test's other lines follow its first one.
   const textsByPrimary = new Map();
   let primary = null;
-  failureSuggestions.forEach(suggestion => {
+  failureSuggestions.forEach((suggestion) => {
     if (suggestion.primary !== false || !primary) {
       primary = suggestion;
       textsByPrimary.set(primary, new Set());
@@ -1476,7 +1481,7 @@ export const matchBugSuggestions = (failureSuggestions, bugSuggestions) => {
       return;
     }
     const texts = textsByPrimary.get(suggestion);
-    const matches = bugSuggestions.filter(bugSuggestion => {
+    const matches = bugSuggestions.filter((bugSuggestion) => {
       const text = normalizeSearchLine(bugSuggestion.search);
       return claimedTexts.has(text)
         ? texts.has(text)
@@ -1567,7 +1572,6 @@ export const withLineBugSuggestions = (suggestions, resultsByText) => {
     return completed;
   });
 };
-
 
 // ---------------------------------------------------------------------------
 // Classic Failure Summary (`/bug_suggestions/` API) helpers, shared with the
@@ -1666,12 +1670,12 @@ export const MAX_TEST_LINES = 3;
 // that line ("Error: Traceback (most recent call last):").
 const TRACEBACK_START_RE = /Traceback \(most recent call last\):\s*$/;
 
-const indentOf = text => text.length - text.trimStart().length;
+const indentOf = (text) => text.length - text.trimStart().length;
 
 // Where, in the lines of an error, its tracebacks name their exception: the
 // first line less indented than the frame under "Traceback (most recent call
 // last):". Empty for an error that holds no traceback.
-const exceptionPlaces = lines => {
+const exceptionPlaces = (lines) => {
   const places = new Set();
   let inTraceback = false;
   // The indent of the frames of the traceback being read, known from the line
@@ -1726,9 +1730,11 @@ export const groupFailureLines = (
     suggestion.bugs?.open_recent?.length > 0 ||
     suggestion.bugs?.all_others?.length > 0;
 
-  return entries.map(lines => {
+  return entries.map((lines) => {
     const exceptions =
-      lines[0].suggestion.testLine === true ? new Set() : exceptionPlaces(lines);
+      lines[0].suggestion.testLine === true
+        ? new Set()
+        : exceptionPlaces(lines);
     // The frames of a traceback are the stack of one error, not failure lines
     // of their own: they fold between the lines that name it. Anything else
     // folds from the line after the last one that has to be read.
@@ -1744,7 +1750,7 @@ export const groupFailureLines = (
       : lines.slice(Math.max(limit, lastPinned + 1));
     if (hidden.length < 2) return { visible: lines, hidden: [] };
 
-    return { visible: lines.filter(line => !hidden.includes(line)), hidden };
+    return { visible: lines.filter((line) => !hidden.includes(line)), hidden };
   });
 };
 
@@ -1825,11 +1831,11 @@ export const computeSummaryDivergence = (
   const toLineSet = (suggestions) =>
     new Set(
       filterGenericFailureLines(suggestions || [])
-        .flatMap(suggestion => [
+        .flatMap((suggestion) => [
           suggestion.classicLine ?? suggestion.search,
           ...(suggestion.classicStackLines ?? []),
         ])
-        .map(line => comparableLine(line))
+        .map((line) => comparableLine(line))
         .filter((line) => line && !BARE_PREFIX_LINE_RE.test(line)),
     );
 

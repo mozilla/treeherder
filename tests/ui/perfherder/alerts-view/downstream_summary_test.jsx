@@ -15,10 +15,7 @@ describe('DownstreamSummary', () => {
 
   beforeEach(() => {
     fetchMock.reset();
-    fetchMock.get(
-      getApiUrl('/performance/alertsummary/12345/'),
-      alertSummary,
-    );
+    fetchMock.get(getApiUrl('/performance/alertsummary/12345/'), alertSummary);
   });
 
   afterEach(() => {
@@ -97,7 +94,9 @@ describe('DownstreamSummary', () => {
       });
 
       // Should have fetched the summary
-      expect(fetchMock.called(getApiUrl('/performance/alertsummary/12345/'))).toBe(true);
+      expect(
+        fetchMock.called(getApiUrl('/performance/alertsummary/12345/')),
+      ).toBe(true);
     });
   });
 });

@@ -17,8 +17,7 @@ export const prefersFullView = () => {
 export const chooseFullView = () => {
   try {
     sessionStorage.setItem(FULL_VIEW_KEY, '1');
-  } catch {
-  }
+  } catch {}
 };
 
 // Where a jobs-view URL goes on a phone, or null to stay put. Every parameter

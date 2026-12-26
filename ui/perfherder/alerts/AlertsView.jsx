@@ -110,7 +110,9 @@ function AlertsView({
 
   const getDefaultSeverity = (params) => {
     if (!params.severity) return [];
-    return params.severity.split(',').filter((s) => severityOptions.includes(s));
+    return params.severity
+      .split(',')
+      .filter((s) => severityOptions.includes(s));
   };
 
   const getFiltersFromParams = useCallback(
@@ -177,40 +179,37 @@ function AlertsView({
     return pages;
   };
 
-  const composeParams = useCallback(
-    (alertId, pg, framework, status) => {
-      const params = alertId
-        ? { id: alertId }
-        : {
-            framework: framework.id,
-            page: pg,
-            status: summaryStatusMap[status],
-            ordering: 'created,id',
-          };
+  const composeParams = useCallback((alertId, pg, framework, status) => {
+    const params = alertId
+      ? { id: alertId }
+      : {
+          framework: framework.id,
+          page: pg,
+          status: summaryStatusMap[status],
+          ordering: 'created,id',
+        };
 
-      const allFrameworksID = -1;
-      const allSheriffedFrameworksID = -2;
-      const listMode = !alertId;
+    const allFrameworksID = -1;
+    const allSheriffedFrameworksID = -2;
+    const listMode = !alertId;
 
-      if (listMode && params.status === summaryStatusMap['all statuses']) {
-        delete params.status;
+    if (listMode && params.status === summaryStatusMap['all statuses']) {
+      delete params.status;
+    }
+
+    if (listMode) {
+      if (params.framework === allSheriffedFrameworksID) {
+        params.show_sheriffed_frameworks = true;
       }
-
-      if (listMode) {
-        if (params.framework === allSheriffedFrameworksID) {
-          params.show_sheriffed_frameworks = true;
-        }
-        if (
-          [allFrameworksID, allSheriffedFrameworksID].includes(params.framework)
-        ) {
-          delete params.framework;
-        }
+      if (
+        [allFrameworksID, allSheriffedFrameworksID].includes(params.framework)
+      ) {
+        delete params.framework;
       }
+    }
 
-      return params;
-    },
-    [],
-  );
+    return params;
+  }, []);
 
   const fetchAlertSummaries = useCallback(
     async (alertId = idRef.current, update = false, pg = pageRef.current) => {
@@ -303,16 +302,20 @@ function AlertsView({
         'alertSummaries',
         currentErrorMessages,
       );
-      
-      if(data.failureStatus === 404 && !update && !alertId && pg > 1) {
+
+      if (data.failureStatus === 404 && !update && !alertId && pg > 1) {
         const currentParams = parseQueryParams(window.location.search);
-        currentParams.page = 1
+        currentParams.page = 1;
         const newSearch = createQueryParams(currentParams);
-        window.history.replaceState(null, '', `${location.pathname}${newSearch}`);
+        window.history.replaceState(
+          null,
+          '',
+          `${location.pathname}${newSearch}`,
+        );
         prevLocationSearch.current = newSearch;
 
         setLoading(false);
-        return fetchAlertSummaries(alertId, false, 1)
+        return fetchAlertSummaries(alertId, false, 1);
       }
 
       if (response.alertSummaries) {
@@ -341,7 +344,7 @@ function AlertsView({
           setCount(nextCount);
         }
       } else if (response.errorMessages) {
-          setErrorMessages(response.errorMessages);
+        setErrorMessages(response.errorMessages);
       }
 
       if (updates.errorMessages) {
@@ -384,7 +387,9 @@ function AlertsView({
             case 'hideAssignedToOthers':
               return [filterName, +filterValue];
             case 'severity':
-              return filterValue.length > 0 ? [filterName, filterValue.join(',')] : [filterName, undefined];
+              return filterValue.length > 0
+                ? [filterName, filterValue.join(',')]
+                : [filterName, undefined];
             default:
               return [filterName, filterValue];
           }
@@ -401,7 +406,9 @@ function AlertsView({
       if (isListMode()) {
         if (doUpdateParams) {
           const newParams = getParamsFromFilters(updatedFilters);
-          const toRemove = Object.keys(newParams).filter((k) => newParams[k] === undefined);
+          const toRemove = Object.keys(newParams).filter(
+            (k) => newParams[k] === undefined,
+          );
           toRemove.forEach((k) => delete newParams[k]);
           validated.updateParams(newParams, toRemove);
         }
@@ -449,7 +456,7 @@ function AlertsView({
       params.hideDwnToInv !== prevParams.hideDwnToInv ||
       params.hideAssignedToOthers !== prevParams.hideAssignedToOthers ||
       params.monitoredAlerts !== prevParams.monitoredAlerts ||
-      params.severity !== prevParams.severity
+      params.severity !== prevParams.severity;
 
     // check if page displays an alerts list or a specific alert
     const isDetailMode = Boolean(params.id);
@@ -460,10 +467,10 @@ function AlertsView({
       setId(newId);
       setFilters(newFilters);
       // Need to fetch with the new values
-      
+
       idRef.current = newId;
       filtersRef.current = newFilters;
-      
+
       if (isDetailMode) {
         fetchAlertSummaries(newId, false);
       } else {
@@ -507,55 +514,55 @@ function AlertsView({
         message={genericErrorMessage}
       >
         <Container fluid className="pt-5 max-width-default">
-        {loading && <LoadingSpinner />}
+          {loading && <LoadingSpinner />}
 
-        {errorMessages.length > 0 && (
-          <Container className="pt-5 px-0 max-width-default">
-            <ErrorMessages errorMessages={errorMessages} />
-          </Container>
-        )}
+          {errorMessages.length > 0 && (
+            <Container className="pt-5 px-0 max-width-default">
+              <ErrorMessages errorMessages={errorMessages} />
+            </Container>
+          )}
 
-        {!user.isStaff && (
-          <Alert variant="info">
-            You must be logged into perfherder/treeherder and be a sheriff to
-            make changes
-          </Alert>
-        )}
+          {!user.isStaff && (
+            <Alert variant="info">
+              You must be logged into perfherder/treeherder and be a sheriff to
+              make changes
+            </Alert>
+          )}
 
-        {notSupportedAlertFilters.length > 0 && (
-          <Alert variant="warning">
-            {notSupportedAlertFiltersMessage(notSupportedAlertFilters)}
-          </Alert>
-        )}
+          {notSupportedAlertFilters.length > 0 && (
+            <Alert variant="warning">
+              {notSupportedAlertFiltersMessage(notSupportedAlertFilters)}
+            </Alert>
+          )}
 
-        <AlertsViewControls
-          isListMode={isListMode()}
-          filters={filters}
-          pageNums={pageNums}
-          alertSummaries={alertSummaries}
-          frameworkOptions={extendedOptions}
-          issueTrackers={issueTrackers}
-          optionCollectionMap={optionCollectionMap}
-          fetchAlertSummaries={(alertId, update = true, pg) =>
-            fetchAlertSummaries(alertId, update, pg)
-          }
-          updateViewState={(state) => {
-            if (state.alertSummaries !== undefined)
-              setAlertSummaries(state.alertSummaries);
-            if (state.errorMessages !== undefined)
-              setErrorMessages(state.errorMessages);
-            if (state.count !== undefined) setCount(state.count);
-          }}
-          setFiltersState={setFiltersState}
-          user={user}
-          page={page}
-          count={count}
-          validated={validated}
-          projects={projects}
-          frameworks={frameworks}
-          performanceTags={performanceTags}
-          {...otherProps}
-        />
+          <AlertsViewControls
+            isListMode={isListMode()}
+            filters={filters}
+            pageNums={pageNums}
+            alertSummaries={alertSummaries}
+            frameworkOptions={extendedOptions}
+            issueTrackers={issueTrackers}
+            optionCollectionMap={optionCollectionMap}
+            fetchAlertSummaries={(alertId, update = true, pg) =>
+              fetchAlertSummaries(alertId, update, pg)
+            }
+            updateViewState={(state) => {
+              if (state.alertSummaries !== undefined)
+                setAlertSummaries(state.alertSummaries);
+              if (state.errorMessages !== undefined)
+                setErrorMessages(state.errorMessages);
+              if (state.count !== undefined) setCount(state.count);
+            }}
+            setFiltersState={setFiltersState}
+            user={user}
+            page={page}
+            count={count}
+            validated={validated}
+            projects={projects}
+            frameworks={frameworks}
+            performanceTags={performanceTags}
+            {...otherProps}
+          />
           {!loading && alertSummaries.length === 0 && (
             <p className="lead text-center">No alerts to show</p>
           )}

@@ -64,10 +64,7 @@ const HighlightOptionsDropdown = ({
               aria-hidden="true"
             >
               {isChecked && (
-                <FontAwesomeIcon
-                  icon={faCheck}
-                  style={{ fontSize: '12px' }}
-                />
+                <FontAwesomeIcon icon={faCheck} style={{ fontSize: '12px' }} />
               )}
             </span>
             {label}

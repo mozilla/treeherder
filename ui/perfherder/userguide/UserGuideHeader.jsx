@@ -1,5 +1,3 @@
-
-
 const UserGuideHeader = function UserGuideHeader() {
   return (
     <div className="card-header">

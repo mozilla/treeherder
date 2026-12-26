@@ -43,7 +43,8 @@ export const PICKER = {
   title: 'Pushes by…',
   recent: 'Recent',
   clear: 'Clear',
-  placeholder: (hasRecent) => (hasRecent ? 'name@mozilla.com' : 'you@mozilla.com'),
+  placeholder: (hasRecent) =>
+    hasRecent ? 'name@mozilla.com' : 'you@mozilla.com',
   emailLabel: 'Author email',
   show: 'Show pushes',
   openFullView: 'Open the full view',
@@ -72,13 +73,15 @@ export const VERDICT = {
   // What the full view's NEW badge means: an error line Treeherder hasn't seen.
   newErrors: (n) =>
     `${countWord(n)} ${plural(n, 'has an error', 'have errors')} Treeherder hasn't seen before.`,
-  classified: (n) => `${countWord(n)} ${plural(n, 'is', 'are')} already classified.`,
+  classified: (n) =>
+    `${countWord(n)} ${plural(n, 'is', 'are')} already classified.`,
   allClassified: 'All of them are already classified.',
   soFar: (done, total) => `${done} of ${total} jobs done so far.`,
   stillRunning: 'Still running.',
   nothingFailedYet: (soFar) => `${soFar} Nothing has failed.`,
   allGreen: 'All green.',
-  nothingToLookAt: (total) => `${total} ${plural(total, 'job')}, nothing needs a look.`,
+  nothingToLookAt: (total) =>
+    `${total} ${plural(total, 'job')}, nothing needs a look.`,
 };
 
 export const PUSH = {
@@ -88,7 +91,8 @@ export const PUSH = {
   ringDone: 'done',
   ringJobs: (n) => plural(n, 'job'),
   elapsed: (time) => `${time} in`,
-  alreadyAnswered: 'Every failure has already been rerun or marked intermittent.',
+  alreadyAnswered:
+    'Every failure has already been rerun or marked intermittent.',
   commits: (n) => `${n} ${plural(n, 'commit')}`,
   everyJob: 'Every job, in the full view',
   sections: {
@@ -139,7 +143,8 @@ export const ETA = {
   mostSoon: 'Most results any minute.',
   mostIn: (min) => `Most results in ~${min} min.`,
   mostLine: (most, all) => `Most by ${most} · all done around ${all}`,
-  startSoon: (started) => `${started ? 'The rest start' : 'Tests start'} any minute.`,
+  startSoon: (started) =>
+    `${started ? 'The rest start' : 'Tests start'} any minute.`,
   startIn: (started, min) =>
     `${started ? 'The rest start' : 'Tests start'} in ~${min} min.`,
   waitingOn: (n, build) =>
@@ -248,7 +253,12 @@ export const JOB_COLUMNS = {
   start: 'start_timestamp',
   end: 'end_timestamp',
 };
-export const JOB_STATES = new Set(['pending', 'running', 'completed', 'unscheduled']);
+export const JOB_STATES = new Set([
+  'pending',
+  'running',
+  'completed',
+  'unscheduled',
+]);
 export const JOB_PAGE_SIZE = 2000;
 
 export const ETA_MODEL = {

@@ -1,4 +1,3 @@
-
 import { render, fireEvent, waitFor } from '@testing-library/react';
 
 import FileBugModal from '../../../../ui/perfherder/alerts/FileBugModal';

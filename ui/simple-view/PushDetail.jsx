@@ -34,7 +34,10 @@ const PushDetail = ({ repo, author, theme, revision }) => {
 
   const pushedBy = push?.author;
   const pushedByName = push ? authorName(push) : null;
-  useEffect(() => rememberPerson(pushedBy, pushedByName), [pushedBy, pushedByName]);
+  useEffect(
+    () => rememberPerson(pushedBy, pushedByName),
+    [pushedBy, pushedByName],
+  );
 
   const commits = push
     ? push.revisions.filter((r) => !/^Fuzzy query|^try:/i.test(r.comments))
@@ -82,7 +85,11 @@ const PushDetail = ({ repo, author, theme, revision }) => {
           <Section title={PUSH.sections.failures} count={open.length}>
             <FailureList jobs={open} repo={repo} revision={revision} />
           </Section>
-          <Section title={PUSH.sections.classified} count={classified.length} quiet>
+          <Section
+            title={PUSH.sections.classified}
+            count={classified.length}
+            quiet
+          >
             <FailureList jobs={classified} repo={repo} revision={revision} />
           </Section>
         </div>
@@ -92,9 +99,7 @@ const PushDetail = ({ repo, author, theme, revision }) => {
         <footer className="sv-footer">
           {commits.length > 0 && (
             <details className="sv-commits">
-              <summary>
-                {PUSH.commits(commits.length)}
-              </summary>
+              <summary>{PUSH.commits(commits.length)}</summary>
               <ul>
                 {commits.map((r) => (
                   <li key={r.revision}>{r.comments.split('\n')[0]}</li>

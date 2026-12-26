@@ -66,7 +66,12 @@ describe('parseJobRows', () => {
         end: null,
       },
       // An unknown state is pending, never completed.
-      expect.objectContaining({ id: 2, state: 'pending', start: null, tier: 2 }),
+      expect.objectContaining({
+        id: 2,
+        state: 'pending',
+        start: null,
+        tier: 2,
+      }),
     ]);
   });
 
@@ -112,7 +117,11 @@ describe('estimatePush', () => {
   test('headline is when 90% of jobs are in, with a longer tail', () => {
     // 18 done, one queued job in an observed pool, one straggler.
     const done = Array.from({ length: 18 }, (_, i) =>
-      job({ submit: NOW - 50 * MIN, start: NOW - 45 * MIN, end: NOW - i * MIN }),
+      job({
+        submit: NOW - 50 * MIN,
+        start: NOW - 45 * MIN,
+        end: NOW - i * MIN,
+      }),
     );
     const queued = job({ state: 'pending', submit: NOW - 2 * MIN });
     const straggler = job({
@@ -239,7 +248,9 @@ describe('job-list counts', () => {
       ),
     ).toBe('toolkit/a/browser_b.js');
     expect(
-      testFromErrorLine('TEST-UNEXPECTED-FAIL | leakcheck | default 920 bytes leaked'),
+      testFromErrorLine(
+        'TEST-UNEXPECTED-FAIL | leakcheck | default 920 bytes leaked',
+      ),
     ).toBe('leakcheck');
     expect(testFromErrorLine('[taskcluster:error] <nil>')).toBe(null);
   });

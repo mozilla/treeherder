@@ -1,4 +1,3 @@
-
 import fetchMock from 'fetch-mock';
 import {
   render,
@@ -165,7 +164,8 @@ describe('BugFiler', () => {
   });
 
   afterEach(() => {
-    selectedJob.job_type_name = 'test-linux64/debug-mochitest-browser-chrome-10';
+    selectedJob.job_type_name =
+      'test-linux64/debug-mochitest-browser-chrome-10';
     cleanup();
     fetchMock.reset();
   });
@@ -212,19 +212,21 @@ describe('BugFiler', () => {
     if (job_type_name) {
       selectedJob.job_type_name = job_type_name;
     }
-    return <BugFilerClass
-      isOpen={isOpen}
-      toggle={toggle}
-      suggestion={suggestion}
-      suggestions={suggestions}
-      fullLog={fullLog}
-      parsedLog={parsedLog}
-      reftestUrl={isReftest(selectedJob) ? reftest : ''}
-      successCallback={successCallback}
-      selectedJob={selectedJob}
-      platform={selectedJob.platform}
-      currentRepo={currentRepo}
-    />
+    return (
+      <BugFilerClass
+        isOpen={isOpen}
+        toggle={toggle}
+        suggestion={suggestion}
+        suggestions={suggestions}
+        fullLog={fullLog}
+        parsedLog={parsedLog}
+        reftestUrl={isReftest(selectedJob) ? reftest : ''}
+        successCallback={successCallback}
+        selectedJob={selectedJob}
+        platform={selectedJob.platform}
+        currentRepo={currentRepo}
+      />
+    );
   };
 
   async function SummaryAndExpected(summary, job_type_name) {
@@ -344,7 +346,10 @@ describe('BugFiler', () => {
       'TEST-UNEXPECTED-FAIL | file:///Z:/task_1491428153/build/tests/reftest/tests/layout/reftests/font-face/src-list-local-full.html == file:///Z:/task_1491428153/build/tests/reftest/tests/layout/reftests/font-face/src-list-local-full-ref.html | image comparison, max difference: 255, number of differing pixels: 5184';
     const expected =
       'Intermittent layout/reftests/font-face/src-list-local-full.html == layout/reftests/font-face/src-list-local-full-ref.html | single tracking bug';
-    const displayed = await SummaryAndExpected(rawSummary, "test-windows/opt-reftest-1");
+    const displayed = await SummaryAndExpected(
+      rawSummary,
+      'test-windows/opt-reftest-1',
+    );
     expect(displayed).toHaveValue(expected);
   });
 
@@ -364,7 +369,10 @@ describe('BugFiler', () => {
       'build/tests/reftest/tests/layout/reftests/backgrounds/vector/empty/ref-wide-lime.html | image comparison';
     const expected =
       'Intermittent TEST-UNEXPECTED-PASS | layout/reftests/backgrounds/vector/empty/wide--cover--width.html == layout/reftests/backgrounds/vector/empty/ref-wide-lime.html | image comparison';
-    const displayed = await SummaryAndExpected(rawSummary, "test-windows/opt-reftest-1");
+    const displayed = await SummaryAndExpected(
+      rawSummary,
+      'test-windows/opt-reftest-1',
+    );
     expect(displayed).toHaveValue(expected);
   });
 

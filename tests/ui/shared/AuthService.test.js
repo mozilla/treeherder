@@ -13,8 +13,8 @@ import AuthService from '../../../ui/shared/auth/AuthService';
 import UserModel from '../../../ui/models/user';
 
 const mockRenew = jest.fn();
-const mockFromNow = jest.fn(
-  () => new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+const mockFromNow = jest.fn(() =>
+  new Date(Date.now() + 15 * 60 * 1000).toISOString(),
 );
 
 jest.mock('taskcluster-client-web', () => ({
@@ -252,10 +252,7 @@ describe('AuthService', () => {
 
     it('proceeds when lock is stale (>30s old)', async () => {
       localStorage.setItem('userSession', expiredSession);
-      localStorage.setItem(
-        'renewalLock',
-        (Date.now() - 31000).toString(),
-      );
+      localStorage.setItem('renewalLock', (Date.now() - 31000).toString());
       mockRenew.mockResolvedValue(null);
 
       await authService._renewAuth();
@@ -306,7 +303,9 @@ describe('AuthService', () => {
 
       const updated = JSON.parse(localStorage.getItem('userSession'));
       // renewAfter should now be in the future, not still in the past
-      expect(new Date(updated.renewAfter).getTime()).toBeGreaterThan(Date.now());
+      expect(new Date(updated.renewAfter).getTime()).toBeGreaterThan(
+        Date.now(),
+      );
 
       console.error.mockRestore();
       console.debug.mockRestore();
@@ -407,9 +406,7 @@ describe('AuthService', () => {
 
       await authService.recoverSession();
 
-      expect(localStorage.getItem('userSession')).toBe(
-        '{"accessToken":"tok"}',
-      );
+      expect(localStorage.getItem('userSession')).toBe('{"accessToken":"tok"}');
       console.warn.mockRestore();
     });
   });

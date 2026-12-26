@@ -43,7 +43,11 @@ const recoverLapsedSession = () => {
   return recoveryInFlight;
 };
 
-export const getData = async function getData(url, options = {}, retried = false) {
+export const getData = async function getData(
+  url,
+  options = {},
+  retried = false,
+) {
   let failureStatus = null;
   const response = await fetch(url, options);
 

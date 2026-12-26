@@ -52,7 +52,7 @@ export const formatValueWithUnit = (value, unit, precision = 5) => {
   return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`;
 };
 
-const pluralize =(count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const pluralize = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // e.g. "**26 regressions and 12 improvements** on 7 talos tests across 3 platforms"
 export const getChangesSummary = (regressed, improved, frameworkName = '') => {
@@ -198,8 +198,11 @@ export default class TextualSummary {
   }
 
   getGraphLink(alert) {
-    const { repository, framework, push_timestamp: pushTimestamp } =
-      this.alertSummary;
+    const {
+      repository,
+      framework,
+      push_timestamp: pushTimestamp,
+    } = this.alertSummary;
     const timeRange = getTimeRange(this.alertSummary);
     // zoom in around the alerting push so the regressing commit is easy to spot
     const zoomOffset = graphZoomDays * 24 * 60 * 60 * 1000;
@@ -216,8 +219,7 @@ export default class TextualSummary {
     ].join(',');
 
     return `${
-      thBaseUrl +
-      getGraphsURL(alert, timeRange, repository, framework).slice(1)
+      thBaseUrl + getGraphsURL(alert, timeRange, repository, framework).slice(1)
     }&zoom=${zoom}`;
   }
 
@@ -313,8 +315,7 @@ export default class TextualSummary {
       test && suite !== test ? `${suiteName} : ${test}` : suiteName;
 
     const valuePair =
-      updatedAlert?.results_link &&
-      updatedAlert.prev_results_link
+      updatedAlert?.results_link && updatedAlert.prev_results_link
         ? `[${prevValue}](${updatedAlert.prev_results_link})${valueSeparator}[${newValue}](${updatedAlert.results_link})`
         : `${prevValue}${valueSeparator}${newValue}`;
 

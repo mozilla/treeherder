@@ -14,7 +14,10 @@ const stamp = (v) => (typeof v === 'number' && v > 0 ? v : null);
 export const parseJobRows = ({ job_property_names: names, results }) => {
   if (!Array.isArray(names) || !Array.isArray(results)) return [];
   const at = Object.fromEntries(
-    Object.entries(JOB_COLUMNS).map(([key, name]) => [key, names.indexOf(name)]),
+    Object.entries(JOB_COLUMNS).map(([key, name]) => [
+      key,
+      names.indexOf(name),
+    ]),
   );
   const get = (row, key) => (at[key] >= 0 ? row[at[key]] : undefined);
 
@@ -178,7 +181,8 @@ export const estimatePush = (jobs, table, { now = Date.now(), pushedAt }) => {
   const waits = new Map();
 
   for (const job of jobs) {
-    if (job.state === 'completed' && job.end != null) resolvedEnds.push(job.end);
+    if (job.state === 'completed' && job.end != null)
+      resolvedEnds.push(job.end);
     else unresolved.push(job);
     // A start stamp observes the pool's queue even if the job has since finished.
     const wait = queueWait(job);
@@ -237,7 +241,12 @@ export const estimatePush = (jobs, table, { now = Date.now(), pushedAt }) => {
 
   projected.sort((a, b) => a - b);
   const p90 =
-    projected[Math.min(projected.length - 1, Math.floor(projected.length * ETA_MODEL.mostResultsQuantile))];
+    projected[
+      Math.min(
+        projected.length - 1,
+        Math.floor(projected.length * ETA_MODEL.mostResultsQuantile),
+      )
+    ];
   const last = projected[projected.length - 1];
   const mostS = Math.max(nowS, p90);
   const allS = Math.max(
@@ -248,7 +257,10 @@ export const estimatePush = (jobs, table, { now = Date.now(), pushedAt }) => {
   const coverage = observed / unresolved.length;
   let confidence = 'estimating';
   let blockingBuild = null;
-  if (nowS - pushedS >= ETA_MODEL.minimumElapsedSeconds && coverage >= ETA_MODEL.firmCoverage) {
+  if (
+    nowS - pushedS >= ETA_MODEL.minimumElapsedSeconds &&
+    coverage >= ETA_MODEL.firmCoverage
+  ) {
     confidence = 'firm';
   } else if (gate && gate.releasesAt > nowS) {
     confidence = 'blockedOnBuild';
@@ -256,7 +268,8 @@ export const estimatePush = (jobs, table, { now = Date.now(), pushedAt }) => {
       name: gate.stage,
       finishAt: gate.releasesAt * 1000,
       blockedJobs: unresolved.filter(
-        (j) => j.start == null && (waitsOnGate(j) || !poolWaits.has(poolKey(j))),
+        (j) =>
+          j.start == null && (waitsOnGate(j) || !poolWaits.has(poolKey(j))),
       ).length,
     };
   }
@@ -280,7 +293,10 @@ export const estimatePush = (jobs, table, { now = Date.now(), pushedAt }) => {
     confidence,
     mostAt: firm ? mostS * 1000 : null,
     allAt: firm ? allS * 1000 : null,
-    mostFraction: firm && span > 0 ? Math.min(1, Math.max(0, (mostS - pushedS) / span)) : null,
+    mostFraction:
+      firm && span > 0
+        ? Math.min(1, Math.max(0, (mostS - pushedS) / span))
+        : null,
     pushedAt,
     blockingBuild,
     longPole,

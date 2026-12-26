@@ -29,7 +29,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
 
     expect(result.current.isLoading).toBe(true);
 
@@ -57,7 +59,9 @@ describe('useLogViewer', () => {
         Promise.resolve('header\rprogress\r\nTEST-UNEXPECTED-FAIL\ntrailer'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.lines).toEqual([
@@ -78,7 +82,9 @@ describe('useLogViewer', () => {
       statusText: 'Not Found',
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://bad.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://bad.txt' }),
+    );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -91,7 +97,9 @@ describe('useLogViewer', () => {
   test('errorStatus is null for non-HTTP failures', async () => {
     global.fetch.mockRejectedValue(new Error('Network down'));
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://bad.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://bad.txt' }),
+    );
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
@@ -116,7 +124,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve('Hello World\nhello again\nGOODBYE'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {
@@ -150,11 +160,12 @@ describe('useLogViewer', () => {
   test('nextMatch and prevMatch cycle and wrap around', async () => {
     global.fetch.mockResolvedValue({
       ok: true,
-      text: () =>
-        Promise.resolve('aaa\nbbb\naaa\nbbb\naaa'),
+      text: () => Promise.resolve('aaa\nbbb\naaa\nbbb\naaa'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {
@@ -200,7 +211,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {
@@ -227,7 +240,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {
@@ -243,7 +258,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     // First click to set anchor
@@ -265,7 +282,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     // Click line 4 first
@@ -287,7 +306,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {
@@ -309,7 +330,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     // Attach a mock to the virtuosoRef
@@ -336,7 +359,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve('aaa\nbbb\naaa\nbbb\naaa'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     const mockScrollToIndex = jest.fn();
@@ -365,7 +390,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve('aaa\nbbb\nccc\nddd\neee'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     const mockScrollToIndex = jest.fn();
@@ -396,7 +423,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve('aaa\nbbb\naaa\nbbb\naaa'),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     const mockScrollToIndex = jest.fn();
@@ -432,7 +461,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     // Select a range
@@ -459,7 +490,9 @@ describe('useLogViewer', () => {
       text: () => Promise.resolve(sampleLog),
     });
 
-    const { result } = renderHook(() => useLogViewer({ url: 'http://log.txt' }));
+    const { result } = renderHook(() =>
+      useLogViewer({ url: 'http://log.txt' }),
+    );
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     act(() => {

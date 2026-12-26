@@ -110,7 +110,7 @@ const TabsPanel = ({
   // The job whose tab the user chose themselves, by a click or a shortcut.
   const [pickedTabJobId, setPickedTabJobId] = useState(null);
   const pickTab = useCallback(
-    index => {
+    (index) => {
       setTabIndex(index);
       setPickedTabJobId(selectedJob?.id ?? null);
     },
@@ -266,7 +266,7 @@ const TabsPanel = ({
   }, [tabIndex, perfJobDetail, pickTab]);
 
   const handleOverflowTabClick = useCallback(
-    newTabIndex => {
+    (newTabIndex) => {
       pickTab(newTabIndex);
       setDropdownShow(false);
     },

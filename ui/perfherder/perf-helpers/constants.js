@@ -129,11 +129,7 @@ export const bugResolutionMap = {
   moved: 8,
 };
 
-export const changeTypeOptions = [
-  'all types',
-  'regression',
-  'improvement',
-];
+export const changeTypeOptions = ['all types', 'regression', 'improvement'];
 
 export const severityOptions = ['normal', 'subcritical', 'critical'];
 

@@ -93,7 +93,7 @@ describe('SummaryPanel of a job that is still loading', () => {
   // The labels of the rows of the job info list, in order.
   const rowTitles = () =>
     [...document.querySelectorAll('#job-info > li > strong')].map(
-      label => label.textContent,
+      (label) => label.textContent,
     );
   const renderLoading = (job = pushListJob, extraProps = {}) =>
     renderPanel({

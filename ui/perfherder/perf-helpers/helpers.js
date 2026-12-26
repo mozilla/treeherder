@@ -835,7 +835,9 @@ const parseUtcDate = (timestampStr) => Date.parse(`${timestampStr}Z`);
 // Missing points are plotted at this interpolated y so they sit on the trend line.
 const interpolateY = (targetTime, left, right) => {
   if (left && right && right.t !== left.t) {
-    return left.y + ((right.y - left.y) * (targetTime - left.t)) / (right.t - left.t);
+    return (
+      left.y + ((right.y - left.y) * (targetTime - left.t)) / (right.t - left.t)
+    );
   }
   if (left) return left.y;
   if (right) return right.y;
@@ -860,7 +862,12 @@ const findNeighbors = (sortedPoints, targetTime) => {
 // Each entry gets an interpolated y value so it appears on the trend line,
 // plus any common-alert metadata needed by the tooltip.
 const buildMissingData = (series, commonByPush) => {
-  const { missing_data: missing, data = [], signature_id, repository_name } = series;
+  const {
+    missing_data: missing,
+    data = [],
+    signature_id,
+    repository_name,
+  } = series;
 
   if (!missing?.length) return [];
 
@@ -886,10 +893,10 @@ const buildMissingData = (series, commonByPush) => {
       status: entry.status,
       signature_id,
       repository_name,
-      commonAlert: reduceDictToKeys(
-        commonByPush?.get(entry.push_id),
-        ['id', 'status'],
-      ),
+      commonAlert: reduceDictToKeys(commonByPush?.get(entry.push_id), [
+        'id',
+        'status',
+      ]),
     };
   });
 };
@@ -937,10 +944,10 @@ export const createGraphData = (
         _z: symbol || ['circle', 'outline'],
         revision: dataPoint.revision,
         alertSummary: alertByPush.get(dataPoint.push_id),
-        commonAlert: reduceDictToKeys(
-          commonByPush.get(dataPoint.push_id),
-          ['id', 'status'],
-        ),
+        commonAlert: reduceDictToKeys(commonByPush.get(dataPoint.push_id), [
+          'id',
+          'status',
+        ]),
         signature_id: series.signature_id,
         pushId: dataPoint.push_id,
         jobId: dataPoint.job_id,
@@ -958,7 +965,7 @@ export const createGraphData = (
       replicates,
     };
   });
-}
+};
 
 /**
  * This function will create a new Map object that holds keys composed by name and platform.
@@ -995,10 +1002,12 @@ export const getResultsMap = (results) => {
 export const extractBugIds = (comments = []) => {
   const bugIds = [];
   comments.forEach((comment) => {
-    [...(comment || '').split('\n')[0].matchAll(/\bbug\s+(\d+)/gi)].forEach((match) => {
-      const bugId = parseInt(match[1], 10);
-      if (!bugIds.includes(bugId)) bugIds.push(bugId);
-    });
+    [...(comment || '').split('\n')[0].matchAll(/\bbug\s+(\d+)/gi)].forEach(
+      (match) => {
+        const bugId = parseInt(match[1], 10);
+        if (!bugIds.includes(bugId)) bugIds.push(bugId);
+      },
+    );
   });
   return bugIds;
 };

@@ -1,5 +1,3 @@
-
-
 import UserGuideHeader from './UserGuideHeader';
 import UserGuideBody from './UserGuideBody';
 

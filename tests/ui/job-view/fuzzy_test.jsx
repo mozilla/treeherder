@@ -67,30 +67,31 @@ describe('FuzzyJobFinder', () => {
     />
   );
 
-  test.each(['bc1', 'M(bc)', 'm(BC1)'])(
-    'Finds jobs by symbol %s',
-    async (query) => {
-      const jobs = [
-        { name: 'linux-chrome-1', symbol: 'bc1', groupsymbol: 'M' },
-        { name: 'linux-chrome', symbol: 'bc', groupsymbol: 'M' },
-      ];
-      const { getByTitle, getAllByRole } = render(
-        cloneElement(testFuzzyJobFinder, {
-          jobList: jobs,
-          filteredJobList: jobs,
-        }),
-      );
+  test.each([
+    'bc1',
+    'M(bc)',
+    'm(BC1)',
+  ])('Finds jobs by symbol %s', async (query) => {
+    const jobs = [
+      { name: 'linux-chrome-1', symbol: 'bc1', groupsymbol: 'M' },
+      { name: 'linux-chrome', symbol: 'bc', groupsymbol: 'M' },
+    ];
+    const { getByTitle, getAllByRole } = render(
+      cloneElement(testFuzzyJobFinder, {
+        jobList: jobs,
+        filteredJobList: jobs,
+      }),
+    );
 
-      fireEvent.change(getByTitle('Filter the list of runnable jobs'), {
-        target: { value: query },
-      });
-      await waitFor(() =>
-        expect(
-          getAllByRole('option').map((option) => option.textContent),
-        ).toEqual([query === 'M(bc)' ? 'linux-chrome' : 'linux-chrome-1']),
-      );
-    },
-  );
+    fireEvent.change(getByTitle('Filter the list of runnable jobs'), {
+      target: { value: query },
+    });
+    await waitFor(() =>
+      expect(
+        getAllByRole('option').map((option) => option.textContent),
+      ).toEqual([query === 'M(bc)' ? 'linux-chrome' : 'linux-chrome-1']),
+    );
+  });
 
   test('Shows an empty list while runnable jobs are unavailable', () => {
     const { getByText, getByRole } = render(
@@ -306,37 +307,37 @@ describe('FuzzyJobFinder', () => {
     expect(getByRole('button', { name: 'Add selected' })).toBeDisabled();
   });
 
-  test.each(['initialization', 'execution'])(
-    'Shows an error when the search worker fails during %s',
-    (phase) => {
-      let worker;
-      global.Worker = class extends SearchWorker {
-        constructor() {
-          if (phase === 'initialization') throw new Error('Worker unavailable');
-          super();
-          worker = this;
-        }
-      };
-      const { getByRole, getByTitle, queryByRole } = render(testFuzzyJobFinder);
-      expect(queryByRole('alert')).not.toBeInTheDocument();
-
-      fireEvent.change(getByTitle('Filter the list of runnable jobs'), {
-        target: { value: 'linux' },
-      });
-      if (worker) {
-        act(() => worker.onerror(new ErrorEvent('error')));
+  test.each([
+    'initialization',
+    'execution',
+  ])('Shows an error when the search worker fails during %s', (phase) => {
+    let worker;
+    global.Worker = class extends SearchWorker {
+      constructor() {
+        if (phase === 'initialization') throw new Error('Worker unavailable');
+        super();
+        worker = this;
       }
+    };
+    const { getByRole, getByTitle, queryByRole } = render(testFuzzyJobFinder);
+    expect(queryByRole('alert')).not.toBeInTheDocument();
 
-      expect(getByRole('alert')).toHaveTextContent(
-        'Unable to search runnable jobs.',
-      );
-      expect(document.getElementById('addJobsGroup')).toHaveAttribute(
-        'aria-busy',
-        'false',
-      );
-      expect(getByRole('button', { name: 'Add all' })).toBeDisabled();
-    },
-  );
+    fireEvent.change(getByTitle('Filter the list of runnable jobs'), {
+      target: { value: 'linux' },
+    });
+    if (worker) {
+      act(() => worker.onerror(new ErrorEvent('error')));
+    }
+
+    expect(getByRole('alert')).toHaveTextContent(
+      'Unable to search runnable jobs.',
+    );
+    expect(document.getElementById('addJobsGroup')).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
+    expect(getByRole('button', { name: 'Add all' })).toBeDisabled();
+  });
 
   test('Keeps the results list enabled and retains selections that still match', async () => {
     const { getByTitle, getByRole } = render(testFuzzyJobFinder);

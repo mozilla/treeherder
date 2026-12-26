@@ -14,10 +14,7 @@ describe('Logviewer URL highlight preservation', () => {
   const jobId = '259537375';
   const taskId = 'O5YBAWwxRfuZ_UlRJS5Rqg';
   const logUrl = `https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/${taskId}/runs/0/artifacts/public/logs/live_backing.log`;
-  const errorsUrl = getProjectUrl(
-    `/jobs/${jobId}/text_log_errors/`,
-    repoName,
-  );
+  const errorsUrl = getProjectUrl(`/jobs/${jobId}/text_log_errors/`, repoName);
 
   beforeEach(() => {
     // Pin the URL with a multi-line highlight range using jsdom's real history.
@@ -28,8 +25,10 @@ describe('Logviewer URL highlight preservation', () => {
     );
 
     // A non-empty log so lineCount > 0 triggers the initialLine effect.
-    const logContent = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`)
-      .join('\n');
+    const logContent = Array.from(
+      { length: 100 },
+      (_, i) => `line ${i + 1}`,
+    ).join('\n');
 
     fetchMock.get(getApiUrl('/repository/'), reposFixture);
     fetchMock.get(logUrl, logContent);

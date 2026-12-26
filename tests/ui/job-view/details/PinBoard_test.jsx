@@ -352,12 +352,8 @@ describe('DetailsPanel', () => {
   });
 
   test('classify and unclassify all jobs', async () => {
-    const {
-      getByPlaceholderText,
-      getByText,
-      getByTitle,
-      queryAllByTitle,
-    } = render(testDetailsPanel());
+    const { getByPlaceholderText, getByText, getByTitle, queryAllByTitle } =
+      render(testDetailsPanel());
 
     await act(async () => {
       pinJobs(jobList.data);

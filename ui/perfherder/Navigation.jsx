@@ -1,4 +1,3 @@
-
 import PropTypes from 'prop-types';
 import { Navbar, Nav } from 'react-bootstrap';
 import { Link } from 'react-router';

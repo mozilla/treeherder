@@ -13,9 +13,7 @@ global.fetch = jest.fn(() =>
 
 // Mock the http helper to prevent actual API calls
 jest.mock('../../../ui/helpers/http', () => ({
-  getData: jest.fn(() =>
-    Promise.resolve({ data: [], failureStatus: null }),
-  ),
+  getData: jest.fn(() => Promise.resolve({ data: [], failureStatus: null })),
 }));
 
 // Mock react-table-6 to avoid rendering complexity

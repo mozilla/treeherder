@@ -418,21 +418,23 @@ const GraphTooltip = ({
                 <p className="small text-danger">Common alert</p>
               </p>
             )}
-            {!dataPointDetails.alertSummary && !dataPointDetails.commonAlert && prevPushId && (
-              <p className="pt-2">
-                {user.isStaff ? (
-                  <Button
-                    variant="outline-darker-info"
-                    size="sm"
-                    onClick={createAlert}
-                  >
-                    create alert
-                  </Button>
-                ) : (
-                  <span>(log in as a sheriff to create)</span>
-                )}
-              </p>
-            )}
+            {!dataPointDetails.alertSummary &&
+              !dataPointDetails.commonAlert &&
+              prevPushId && (
+                <p className="pt-2">
+                  {user.isStaff ? (
+                    <Button
+                      variant="outline-darker-info"
+                      size="sm"
+                      onClick={createAlert}
+                    >
+                      create alert
+                    </Button>
+                  ) : (
+                    <span>(log in as a sheriff to create)</span>
+                  )}
+                </p>
+              )}
             {dataPointDetails.jobId && (
               <p className="pt-2">
                 {user.isStaff ? (

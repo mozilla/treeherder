@@ -1,5 +1,3 @@
-
-
 import AdditionalInformationTable from '../../shared/AdditionalInformationTable';
 
 const UserGuideBody = function UserGuideBody() {

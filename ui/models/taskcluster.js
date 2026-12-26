@@ -130,7 +130,10 @@ export default class TaskclusterModel {
               !actions.some(({ name }) => name === action.name) &&
               ((!action.context.length && !originalTask) ||
                 (originalTask?.tags &&
-                  TaskclusterModel.taskInContext(action.context, originalTask.tags)))
+                  TaskclusterModel.taskInContext(
+                    action.context,
+                    originalTask.tags,
+                  )))
             ) {
               return actions.concat(action);
             }

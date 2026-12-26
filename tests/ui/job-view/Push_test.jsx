@@ -1,4 +1,3 @@
-
 import fetchMock from 'fetch-mock';
 import { render, cleanup, waitFor } from '@testing-library/react';
 import { gzip } from 'pako';
@@ -69,8 +68,7 @@ describe('Transformations', () => {
         expected: 'devtools/client/framework/browser-toolbox/test/browser.ini',
       },
       {
-        path:
-          'devtools/client/framework/browser-toolbox/test/browser_browser_toolbox.js',
+        path: 'devtools/client/framework/browser-toolbox/test/browser_browser_toolbox.js',
         expected:
           'devtools/client/framework/browser-toolbox/test/browser_browser_toolbox.js',
       },

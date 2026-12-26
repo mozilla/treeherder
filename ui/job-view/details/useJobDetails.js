@@ -200,10 +200,10 @@ const COMM_REPOS = ['comm-autoland', 'comm-central', 'try-comm-central'];
 // A request that is awaited late gets its outcome captured at creation: if an
 // earlier await throws (the load is aborted), its rejection would otherwise
 // escape as unhandled.
-const settle = promise =>
+const settle = (promise) =>
   promise.then(
-    value => ({ value }),
-    error => ({ error }),
+    (value) => ({ value }),
+    (error) => ({ error }),
   );
 
 /**
@@ -273,7 +273,7 @@ const loadPanel = async ({
   addAggregateFields(fullJob);
 
   const jobLogUrls = jobLogUrlResult.filter(
-    log => !log.name.endsWith('_json'),
+    (log) => !log.name.endsWith('_json'),
   );
   const logViewerUrl = getLogViewerUrl(
     selectedJob.id,
@@ -329,7 +329,7 @@ const loadPanel = async ({
       perfLoaded &&
       !taskData.taskExpired &&
       // Bug suggestions and perf data both come out of the parsed log.
-      jobLogUrls.every(log => log.parse_status !== 'pending'),
+      jobLogUrls.every((log) => log.parse_status !== 'pending'),
   };
 };
 
@@ -342,11 +342,11 @@ const loadPanel = async ({
 const loadBugSuggestions = (jobId, signal) =>
   BugSuggestionsModel.get(jobId, signal).then(
     // An error answered as JSON resolves with its body rather than rejecting.
-    result =>
+    (result) =>
       Array.isArray(result)
         ? { bugSuggestions: prepareBugSuggestions(result), complete: true }
         : { bugSuggestions: [], complete: false },
-    error =>
+    (error) =>
       error.name === 'AbortError'
         ? null
         : { bugSuggestions: [], complete: false },
@@ -400,7 +400,7 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
     (jobKey, { classifications, bugs }, failureClassificationId) => {
       // The job is loaded once: when the push list says it was classified
       // since, the job of the panel is brought in line with it.
-      const update = panel => ({
+      const update = (panel) => ({
         ...panel,
         classifications,
         bugs,
@@ -412,12 +412,12 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
                 failure_classification_id: failureClassificationId,
               },
       });
-      setLoaded(prev =>
+      setLoaded((prev) =>
         prev.key === jobKey && prev.panel
           ? { ...prev, panel: update(prev.panel) }
           : prev,
       );
-      updateCachedJobDetails(jobKey, entry => ({
+      updateCachedJobDetails(jobKey, (entry) => ({
         ...entry,
         panel: update(entry.panel),
         failureClassificationId:
@@ -482,7 +482,7 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
     if (cached) {
       // Already rendered from the cache. Holding it in state too keeps it on
       // screen once the entry is evicted or too old to be served.
-      setLoaded(prev =>
+      setLoaded((prev) =>
         prev.key === key &&
         prev.panel === cached.panel &&
         prev.bugSuggestions === cached.bugSuggestions
@@ -493,11 +493,11 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
       // on: someone classified it since.
       if (cached.failureClassificationId !== failureClassificationId) {
         fetchClassifications(jobId, signal)
-          .then(result => {
+          .then((result) => {
             if (signal.aborted) return;
             applyClassifications(key, result, failureClassificationId);
           })
-          .catch(error => {
+          .catch((error) => {
             if (error.name !== 'AbortError') {
               // eslint-disable-next-line no-console
               console.error('Error updating classifications:', error);
@@ -511,10 +511,10 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
       const panelTask = loadPanel({
         selectedJob,
         currentRepo,
-        push: pushListRef.current.find(p => p.id === selectedJob.push_id),
+        push: pushListRef.current.find((p) => p.id === selectedJob.push_id),
         frameworks,
         signal,
-      }).catch(error => {
+      }).catch((error) => {
         if (error.name === 'AbortError') return null;
         // eslint-disable-next-line no-console
         console.error('Error loading job details:', error);
@@ -524,9 +524,9 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
 
       // Until its own result lands, each half keeps what is on screen for
       // this job (it is being loaded again), or stays loading (a new job).
-      panelTask.then(result => {
+      panelTask.then((result) => {
         if (!result || signal.aborted) return;
-        setLoaded(prev => {
+        setLoaded((prev) => {
           const sameJob = prev.key === key;
           // A failed reload leaves the data already shown where it is.
           if (result.failed && sameJob && prev.panel) return prev;
@@ -537,9 +537,9 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
           };
         });
       });
-      bugSuggestionsTask.then(result => {
+      bugSuggestionsTask.then((result) => {
         if (!result || signal.aborted) return;
-        setLoaded(prev => ({
+        setLoaded((prev) => ({
           key,
           panel: prev.key === key ? prev.panel : null,
           bugSuggestions: result.bugSuggestions,

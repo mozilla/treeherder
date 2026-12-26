@@ -1,4 +1,3 @@
-
 import PropTypes from 'prop-types';
 import { Badge, OverlayTrigger, Tooltip } from 'react-bootstrap';
 

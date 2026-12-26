@@ -225,12 +225,8 @@ const MainView = (props) => {
   let totalRuns = 0;
 
   if (graphData.length) {
-    ({
-      graphOneData,
-      graphTwoData,
-      totalFailures,
-      totalRuns,
-    } = calculateMetrics(graphData));
+    ({ graphOneData, graphTwoData, totalFailures, totalRuns } =
+      calculateMetrics(graphData));
   }
 
   const getHeaderAriaLabel = (_state, _bug, data) => {
@@ -293,10 +289,7 @@ const MainView = (props) => {
             <Row>
               <Col xs="12" className="text-left">
                 <Breadcrumb className="bg-white">
-                  <BreadcrumbItem
-                    href="/"
-                    title="Treeherder home page"
-                  >
+                  <BreadcrumbItem href="/" title="Treeherder home page">
                     Treeherder
                   </BreadcrumbItem>
                   <BreadcrumbItem

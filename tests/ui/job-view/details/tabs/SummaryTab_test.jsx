@@ -61,7 +61,11 @@ const classicOnlySuggestion = () => ({
   bugs: { open_recent: [], all_others: [] },
 });
 
-const renderSummaryTab = (bugSuggestions, jsonl = summaryJsonl, repo = currentRepo) =>
+const renderSummaryTab = (
+  bugSuggestions,
+  jsonl = summaryJsonl,
+  repo = currentRepo,
+) =>
   render(
     <MemoryRouter>
       <SummaryTab
@@ -347,7 +351,7 @@ describe('SummaryTab loading and error states', () => {
   });
 
   test('shows the counts, the failure lines and the classic section together', () => {
-    const tab = props => (
+    const tab = (props) => (
       <MemoryRouter>
         <SummaryTab
           selectedJob={selectedJob}
@@ -414,7 +418,9 @@ describe('SummaryTab loading and error states', () => {
       '3 tests: 2 passed, 0 failed, 0 skipped, 1 known intermittent',
     );
     expect(screen.getByText('1 known intermittent')).toBeInTheDocument();
-    expect(screen.getByText('No failures found in the summary.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No failures found in the summary.'),
+    ).toBeInTheDocument();
   });
 
   test('counts the lines that are not tests apart from the failed tests', () => {
@@ -430,7 +436,9 @@ describe('SummaryTab loading and error states', () => {
       '1 tests: 1 passed, 0 failed, 0 skipped, 2 other errors',
     );
     expect(screen.getByText('0 failed')).not.toHaveClass('text-danger');
-    expect(screen.getByText('KeyError: 35', { exact: false })).toBeInTheDocument();
+    expect(
+      screen.getByText('KeyError: 35', { exact: false }),
+    ).toBeInTheDocument();
   });
 
   test('reports an empty summary once loading is done', () => {
@@ -814,12 +822,14 @@ describe('SummaryTab classic section folding', () => {
     expect(screen.getByText(/application crashed/)).toBeInTheDocument();
     // Nor a border or a divergence note: the two summaries do differ, but
     // there is nothing above for the lines to be set apart from.
-    expect(screen.getByText(/application crashed/).closest('.border-top')).toBeNull();
+    expect(
+      screen.getByText(/application crashed/).closest('.border-top'),
+    ).toBeNull();
     expect(screen.queryByText(/differs from the summary above/)).toBeNull();
   });
 
   test('drops the heading once the loaded artifact lists no failures', () => {
-    const tab = props => (
+    const tab = (props) => (
       <MemoryRouter>
         <SummaryTab
           selectedJob={selectedJob}
@@ -907,9 +917,7 @@ describe('SummaryTab log parsing states', () => {
       ],
     });
 
-    expect(
-      screen.getByText(/Log parsing failed\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Log parsing failed\./)).toBeInTheDocument();
   });
 
   test('reports a parse skipped for size', () => {
@@ -925,9 +933,7 @@ describe('SummaryTab log parsing states', () => {
       ],
     });
 
-    expect(
-      screen.getByText(/exceeds the size limit/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/exceeds the size limit/)).toBeInTheDocument();
   });
 
   test('names the job state when it has no logs yet', () => {
@@ -1111,7 +1117,7 @@ describe('SummaryTab filing from the classic section', () => {
   });
 
   test('keeps an open filer, and what was typed in it, while the summary loads again', () => {
-    const tab = props => (
+    const tab = (props) => (
       <MemoryRouter>
         <SummaryTab
           selectedJob={selectedJob}
@@ -1136,15 +1142,15 @@ describe('SummaryTab filing from the classic section', () => {
 
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
     // The same node, not a filer mounted anew with empty fields.
-    expect(
-      screen.getByRole('button', { name: 'Submit internal issue' }),
-    ).toBe(filer);
+    expect(screen.getByRole('button', { name: 'Submit internal issue' })).toBe(
+      filer,
+    );
 
     rerender(tab());
 
-    expect(
-      screen.getByRole('button', { name: 'Submit internal issue' }),
-    ).toBe(filer);
+    expect(screen.getByRole('button', { name: 'Submit internal issue' })).toBe(
+      filer,
+    );
   });
 });
 
@@ -1191,7 +1197,9 @@ describe('SummaryTab tests the harness never finished', () => {
     fireEvent.click(notFinishedCount());
 
     const list = screen.getByRole('region', { name: 'Tests not finished (2)' });
-    expect(list).toHaveTextContent('a/test_retry.js — awaiting retry after FAIL');
+    expect(list).toHaveTextContent(
+      'a/test_retry.js — awaiting retry after FAIL',
+    );
     expect(list).toHaveTextContent(
       'a/test_running.js — running when the harness stopped',
     );
@@ -1236,7 +1244,7 @@ describe('SummaryTab long tests folded', () => {
 
   const longTest = '/wpt/long.html';
   // A web-platform-test whose subtests each fail with a line of their own.
-  const subtestsJsonl = count =>
+  const subtestsJsonl = (count) =>
     [
       { action: 'test_start', time: 0, test: longTest },
       ...Array.from({ length: count }, (_, index) => ({
@@ -1250,19 +1258,22 @@ describe('SummaryTab long tests folded', () => {
       })),
       { action: 'test_end', time: count + 1, test: longTest, status: 'OK' },
     ]
-      .map(record => JSON.stringify(record))
+      .map((record) => JSON.stringify(record))
       .join('\n');
-  const lineOf = number =>
+  const lineOf = (number) =>
     `TEST-UNEXPECTED-FAIL | ${longTest} | subtest ${number} - reason ${number}`;
-  const shownLine = number => screen.queryByText(new RegExp(`reason ${number}$`));
+  const shownLine = (number) =>
+    screen.queryByText(new RegExp(`reason ${number}$`));
   const foldToggle = () =>
     screen.getByRole('button', { name: '5 more lines for this test' });
 
   test('shows the first three lines of a test and folds the rest', () => {
     renderWith({ summary: buildTestSummary(subtestsJsonl(8)) });
 
-    [1, 2, 3].forEach(number => expect(shownLine(number)).toBeInTheDocument());
-    [4, 5, 6, 7, 8].forEach(number => expect(shownLine(number)).toBeNull());
+    [1, 2, 3].forEach((number) =>
+      expect(shownLine(number)).toBeInTheDocument(),
+    );
+    [4, 5, 6, 7, 8].forEach((number) => expect(shownLine(number)).toBeNull());
     expect(foldToggle()).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -1271,7 +1282,7 @@ describe('SummaryTab long tests folded', () => {
     fireEvent.click(foldToggle());
 
     expect(foldToggle()).toHaveAttribute('aria-expanded', 'true');
-    [4, 5, 6, 7, 8].forEach(number =>
+    [4, 5, 6, 7, 8].forEach((number) =>
       expect(shownLine(number)).toBeInTheDocument(),
     );
     // Under the toggle that shows them.
@@ -1295,7 +1306,7 @@ describe('SummaryTab long tests folded', () => {
   test('shows a test whole when a fold would hide a single line', () => {
     renderWith({ summary: buildTestSummary(subtestsJsonl(4)) });
 
-    [1, 2, 3, 4].forEach(number =>
+    [1, 2, 3, 4].forEach((number) =>
       expect(shownLine(number)).toBeInTheDocument(),
     );
     expect(
@@ -1323,11 +1334,11 @@ describe('SummaryTab long tests folded', () => {
       renderWithNewLine();
 
       expect(newLineToggle()).toHaveAttribute('aria-expanded', 'false');
-      [1, 2, 3, 4, 5, 6].forEach(number =>
+      [1, 2, 3, 4, 5, 6].forEach((number) =>
         expect(shownLine(number)).toBeInTheDocument(),
       );
       expect(screen.getByText('NEW')).toBeInTheDocument();
-      [7, 8, 9, 10].forEach(number => expect(shownLine(number)).toBeNull());
+      [7, 8, 9, 10].forEach((number) => expect(shownLine(number)).toBeNull());
     });
 
     test('keeps that line out of the fold once open', () => {
@@ -1355,7 +1366,10 @@ describe('SummaryTab long tests folded', () => {
   describe('with a long error of the harness', () => {
     const traceback = [
       'Traceback (most recent call last):',
-      ...Array.from({ length: 8 }, (_, index) => `  File "run.py", line ${index}`),
+      ...Array.from(
+        { length: 8 },
+        (_, index) => `  File "run.py", line ${index}`,
+      ),
       'PermissionError: [WinError 5] Access is denied',
     ];
     const errorToggle = () =>
@@ -1420,7 +1434,7 @@ describe('SummaryTab long tests folded', () => {
   });
 
   test('starts folded again on another job', () => {
-    const tab = job => (
+    const tab = (job) => (
       <MemoryRouter>
         <SummaryTab
           summary={buildTestSummary(subtestsJsonl(8))}

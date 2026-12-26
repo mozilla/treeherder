@@ -1,4 +1,3 @@
-
 import { render, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
@@ -135,9 +134,8 @@ describe('InfraCompareView', () => {
 
       // We can test that getQueryParams returns the expected result
       const timeRange = { value: 86400 };
-      const [originalParams, newParams] = mockTableViewProps.getQueryParams(
-        timeRange,
-      );
+      const [originalParams, newParams] =
+        mockTableViewProps.getQueryParams(timeRange);
 
       // Verify the params have the expected properties
       expect(originalParams).toHaveProperty('project', 'mozilla-central');
@@ -159,9 +157,8 @@ describe('InfraCompareView', () => {
       );
 
       const timeRange = { value: 86400 };
-      const [originalParams, newParams] = mockTableViewProps.getQueryParams(
-        timeRange,
-      );
+      const [originalParams, newParams] =
+        mockTableViewProps.getQueryParams(timeRange);
 
       // Verify the params have the expected properties
       expect(originalParams).toHaveProperty('project', 'mozilla-central');
@@ -186,9 +183,8 @@ describe('InfraCompareView', () => {
       );
 
       const timeRange = { value: 86400, text: 'Last day' };
-      const [originalParams, newParams] = mockTableViewProps.getQueryParams(
-        timeRange,
-      );
+      const [originalParams, newParams] =
+        mockTableViewProps.getQueryParams(timeRange);
 
       // Verify the params have the expected properties
       expect(originalParams).toHaveProperty(

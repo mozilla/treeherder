@@ -84,7 +84,8 @@ export default class PerfSeriesModel {
 
   static async getSeriesList(projectName, params) {
     if (!PerfSeriesModel.optionCollectionMap) {
-      PerfSeriesModel.optionCollectionMap = await OptionCollectionModel.getMap();
+      PerfSeriesModel.optionCollectionMap =
+        await OptionCollectionModel.getMap();
     }
 
     // we use stringify here because for certain params like 'id'
@@ -99,15 +100,14 @@ export default class PerfSeriesModel {
     if (response.failureStatus) {
       return response;
     }
-    const data = Object.entries(
-      response.data,
-    ).map(([signatureId, signatureProps]) =>
-      getSeriesSummary(
-        projectName,
-        signatureId,
-        signatureProps,
-        PerfSeriesModel.optionCollectionMap,
-      ),
+    const data = Object.entries(response.data).map(
+      ([signatureId, signatureProps]) =>
+        getSeriesSummary(
+          projectName,
+          signatureId,
+          signatureProps,
+          PerfSeriesModel.optionCollectionMap,
+        ),
     );
     return { data, failureStatus: null };
   }
@@ -139,7 +139,8 @@ export default class PerfSeriesModel {
     const { data } = response;
 
     if (!PerfSeriesModel.optionCollectionMap) {
-      PerfSeriesModel.optionCollectionMap = await OptionCollectionModel.getMap();
+      PerfSeriesModel.optionCollectionMap =
+        await OptionCollectionModel.getMap();
     }
     for (const item of data.data) {
       item.signature_data = getSeriesSummary(

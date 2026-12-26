@@ -40,7 +40,8 @@ describe('mobile detection by user agent', () => {
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     pixel:
       'Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
-    fenix: 'Mozilla/5.0 (Android 15; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0',
+    fenix:
+      'Mozilla/5.0 (Android 15; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0',
     macFirefox:
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:132.0) Gecko/20100101 Firefox/132.0',
     windowsTouchLaptop:
@@ -53,10 +54,11 @@ describe('mobile detection by user agent', () => {
     expect(isMobileUserAgent(ua[name])).toBe(true);
   });
 
-  test.each(['macFirefox', 'windowsTouchLaptop', 'linuxDesktop'])(
-    '%s is not',
-    (name) => {
-      expect(isMobileUserAgent(ua[name])).toBe(false);
-    },
-  );
+  test.each([
+    'macFirefox',
+    'windowsTouchLaptop',
+    'linuxDesktop',
+  ])('%s is not', (name) => {
+    expect(isMobileUserAgent(ua[name])).toBe(false);
+  });
 });

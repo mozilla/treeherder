@@ -7,7 +7,7 @@ repos:
     rev: v2.1.1
     hooks:
       - id: biome-ci
-        additional_dependencies: ["@biomejs/biome@2.3.10"]
+        additional_dependencies: ["@biomejs/biome@2.3.15"]
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.49.1
     hooks:

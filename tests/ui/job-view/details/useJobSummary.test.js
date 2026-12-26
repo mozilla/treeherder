@@ -17,7 +17,11 @@ const detailsFor = (url = artifactUrl) => [
   { value: 'summary.jsonl', url },
 ];
 
-const makeJob = (overrides = {}) => ({ id: 1, state: 'completed', ...overrides });
+const makeJob = (overrides = {}) => ({
+  id: 1,
+  state: 'completed',
+  ...overrides,
+});
 
 const mockFetch = (text = summaryJsonl) => {
   window.fetch = jest.fn().mockResolvedValue({
@@ -121,11 +125,17 @@ describe('useJobSummary', () => {
     await waitFor(() => expect(result.current.summary).not.toBeNull());
     expect(window.fetch).toHaveBeenCalledTimes(1);
 
-    rerender({ job: makeJob({ state: 'completed' }), jobDetails: detailsFor() });
+    rerender({
+      job: makeJob({ state: 'completed' }),
+      jobDetails: detailsFor(),
+    });
 
     await waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(2));
     // And the completed result is now cached: no third request.
-    rerender({ job: makeJob({ state: 'completed' }), jobDetails: detailsFor() });
+    rerender({
+      job: makeJob({ state: 'completed' }),
+      jobDetails: detailsFor(),
+    });
     expect(window.fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -219,7 +229,8 @@ describe('useJobSummary', () => {
   });
 
   it('evicts the least recently used entry past the cap', async () => {
-    const urlFor = (i) => `https://tc.example.com/task/T${i}/runs/0/summary.jsonl`;
+    const urlFor = (i) =>
+      `https://tc.example.com/task/T${i}/runs/0/summary.jsonl`;
 
     // 21 distinct artifacts: the first one is evicted by the last.
     for (let i = 0; i <= 20; i++) {

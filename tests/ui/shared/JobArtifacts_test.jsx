@@ -67,8 +67,9 @@ describe('JobArtifacts', () => {
     fireEvent.click(screen.getByText('Download on device QR code'));
 
     expect(screen.getByTestId('apk-qr-code')).toBeInTheDocument();
-    expect(screen.getByText('target.arm64-v8a.apk', { selector: 'strong' }))
-      .toBeInTheDocument();
+    expect(
+      screen.getByText('target.arm64-v8a.apk', { selector: 'strong' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Download link').href).toBe(apkArtifact.url);
   });
 

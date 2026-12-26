@@ -108,9 +108,7 @@ const SearchBar = ({
   const renderMatchCount = () => {
     if (!searchTerm) return null;
     if (matchCount === 0) {
-      return (
-        <span className="classic-log-searchbar-matches">0 matches</span>
-      );
+      return <span className="classic-log-searchbar-matches">0 matches</span>;
     }
     if (isFiltered) {
       return (
@@ -169,9 +167,7 @@ const SearchBar = ({
         {hasRange && (
           <>
             <span className="classic-log-toolbar-separator" />
-            <span className="classic-log-toolbar-label">
-              {selectionLabel}
-            </span>
+            <span className="classic-log-toolbar-label">{selectionLabel}</span>
             <Button
               size="sm"
               variant={copyState === 'copied' ? 'success' : 'outline-light'}
@@ -200,7 +196,11 @@ const SearchBar = ({
           className={`classic-log-toolbar-filter-btn${isFiltered ? ' active' : ''}`}
           onClick={isFiltered ? onClearFilter : onFilter}
           disabled={!isFiltered && matchCount === 0}
-          title={isFiltered ? 'Show all lines (Escape)' : 'Filter to matching lines (Enter)'}
+          title={
+            isFiltered
+              ? 'Show all lines (Escape)'
+              : 'Filter to matching lines (Enter)'
+          }
         >
           <FontAwesomeIcon icon={faFilter} />
         </button>

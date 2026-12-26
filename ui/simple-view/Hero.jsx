@@ -6,7 +6,9 @@ import Ring from './Ring';
 
 const RingCenter = ({ progress }) => {
   const running = progress.running;
-  const pct = progress.total ? Math.floor((progress.done / progress.total) * 100) : 0;
+  const pct = progress.total
+    ? Math.floor((progress.done / progress.total) * 100)
+    : 0;
   const n = useCountUp(running ? pct : progress.total);
 
   // The figure counts up every frame; screen readers get the headline instead.
@@ -55,11 +57,7 @@ const Hero = ({
       className={`sv-hero sv-tone-${said?.tone || 'quiet'}${pulsing ? ' sv-pulse' : ''}`}
     >
       {!error && (
-        <Ring
-          status={counts}
-          loading={!counts}
-          size="min(240px, 64vw)"
-        >
+        <Ring status={counts} loading={!counts} size="min(240px, 64vw)">
           {progress && <RingCenter progress={progress} />}
         </Ring>
       )}
@@ -72,17 +70,15 @@ const Hero = ({
             {said.sub}
           </p>
           <Legend status={counts} />
-          {failedJobs.length > 0 && (
-            <Retrigger jobs={failedJobs} repo={repo} />
-          )}
+          {failedJobs.length > 0 && <Retrigger jobs={failedJobs} repo={repo} />}
           {failedJobs.length === 0 && testsFailed && (
-            <p className="sv-elapsed">
-              {PUSH.alreadyAnswered}
-            </p>
+            <p className="sv-elapsed">{PUSH.alreadyAnswered}</p>
           )}
           {eta && <p className="sv-eta-line">{eta.line}</p>}
           {progress.running && push && (
-            <p className="sv-elapsed">{PUSH.elapsed(duration(push.push_timestamp))}</p>
+            <p className="sv-elapsed">
+              {PUSH.elapsed(duration(push.push_timestamp))}
+            </p>
           )}
         </div>
       ) : (

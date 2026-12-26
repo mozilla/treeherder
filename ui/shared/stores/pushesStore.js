@@ -354,10 +354,7 @@ export const usePushesStore = create(
               revisionJobMap[id] = job;
             }
           }
-          if (
-            getUrlParam('selectedJob') ||
-            getUrlParam('selectedTaskRun')
-          ) {
+          if (getUrlParam('selectedJob') || getUrlParam('selectedTaskRun')) {
             clearJobViaUrl();
           }
           setPushes(revisionPushList, revisionJobMap);

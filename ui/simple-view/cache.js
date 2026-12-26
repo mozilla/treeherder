@@ -11,8 +11,7 @@ const read = (key) => {
 const write = (key, value) => {
   try {
     localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-  } catch {
-  }
+  } catch {}
 };
 
 const boundedMap = (key, max) => ({
@@ -36,7 +35,8 @@ export const cachedPushes = (repo, author) => read(`pushes:${repo}:${author}`);
 export const rememberPushes = (repo, author, pushes) =>
   write(`pushes:${repo}:${author}`, pushes);
 
-export const cachedPush = (repo, revision) => pushRecords.get(`${repo}:${revision}`);
+export const cachedPush = (repo, revision) =>
+  pushRecords.get(`${repo}:${revision}`);
 export const rememberPush = (repo, push) =>
   pushRecords.set(`${repo}:${push.revision}`, push);
 
@@ -48,7 +48,8 @@ export const rememberSummary = (repo, revision, summary) =>
 // Whole job lists are too big for storage, so they're kept for this visit
 // only: the list's rows fill this, and the push screen opens from it.
 const jobLists = new Map();
-export const cachedJobs = (repo, pushId) => jobLists.get(`${repo}:${pushId}`) || null;
+export const cachedJobs = (repo, pushId) =>
+  jobLists.get(`${repo}:${pushId}`) || null;
 export const rememberJobs = (repo, pushId, jobs) => {
   const key = `${repo}:${pushId}`;
   jobLists.delete(key);

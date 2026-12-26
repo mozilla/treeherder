@@ -35,7 +35,9 @@ const getDatums = async (repository, signatureIds, params) => {
 const getJobs = async (jobIds) => {
   const responses = await Promise.all(
     toBatches(jobIds).map((ids) =>
-      getData(createApiUrl('/jobs/', { id__in: ids.join(','), count: ids.length })),
+      getData(
+        createApiUrl('/jobs/', { id__in: ids.join(','), count: ids.length }),
+      ),
     ),
   );
   const jobs = new Map();

@@ -188,7 +188,7 @@ export default class TestDataModal extends React.Component {
           series.suite === relatedSeries.suite &&
           series.name !== relatedSeries.name,
       );
-      
+
       updates.relatedTests = tests;
     }
     updates.showNoRelatedTests = updates.relatedTests.length === 0;
@@ -270,14 +270,25 @@ export default class TestDataModal extends React.Component {
       const { frameworks = [], projects = [] } = this.props;
       params.framework = relatedSeries.framework_id;
 
-      const relatedFramework = this.findObject(frameworks, 'id', relatedSeries.framework_id) || framework;
-      const relatedRepository = this.findObject(projects, 'name', relatedSeries.repository_name) || repositoryName;
+      const relatedFramework =
+        this.findObject(frameworks, 'id', relatedSeries.framework_id) ||
+        framework;
+      const relatedRepository =
+        this.findObject(projects, 'name', relatedSeries.repository_name) ||
+        repositoryName;
 
       const platformResponse = await PerfSeriesModel.getPlatformList(
         relatedRepository.name,
-        { interval: innerTimeRange.value, framework: relatedSeries.framework_id },
+        {
+          interval: innerTimeRange.value,
+          framework: relatedSeries.framework_id,
+        },
       );
-      const platformUpdates = processResponse(platformResponse, 'platforms', errorMessages);
+      const platformUpdates = processResponse(
+        platformResponse,
+        'platforms',
+        errorMessages,
+      );
 
       this.setState({
         ...platformUpdates,
@@ -285,8 +296,8 @@ export default class TestDataModal extends React.Component {
         repository_name: relatedRepository,
         platform: relatedSeries.platform,
       });
-      
-      if (option === 'addRelatedPlatform') {        
+
+      if (option === 'addRelatedPlatform') {
         this.addRelatedBranches(params, false);
       } else if (option === 'addRelatedConfigs') {
         this.addRelatedConfigs(params);
@@ -377,7 +388,11 @@ export default class TestDataModal extends React.Component {
     this.setState(
       {
         framework: { name: 'talos', id: 1 },
-        repository_name: this.findObject(this.props.projects, 'name', 'mozilla-central'),
+        repository_name: this.findObject(
+          this.props.projects,
+          'name',
+          'mozilla-central',
+        ),
         platform: 'linux64',
         selectedTests: [],
         relatedTests: [],

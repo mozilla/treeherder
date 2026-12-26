@@ -79,7 +79,7 @@ describe('jobDetailsCache', () => {
   it('updates a stored entry in place, keeping its age', () => {
     setCachedJobDetails('autoland:1', entry(), 1000);
 
-    updateCachedJobDetails('autoland:1', stored => ({
+    updateCachedJobDetails('autoland:1', (stored) => ({
       ...stored,
       failureClassificationId: 4,
     }));

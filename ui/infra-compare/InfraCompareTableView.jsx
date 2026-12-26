@@ -48,12 +48,8 @@ export default function InfraCompareTableView({
   const [tabTitle, setTabTitle] = useState(null);
 
   const getInfraData = useCallback(async () => {
-    const {
-      originalProject,
-      originalRevision,
-      newProject,
-      newRevision,
-    } = validated;
+    const { originalProject, originalRevision, newProject, newRevision } =
+      validated;
 
     setLoading(true);
 

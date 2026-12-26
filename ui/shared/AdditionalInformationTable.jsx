@@ -1,5 +1,3 @@
-
-
 import individualAlert from '../img/individual-alert.png';
 import hoveredIndividualAlert from '../img/individual-alert-hovered.png';
 import absoluteDifference from '../img/individual-alert-absolute-difference.png';

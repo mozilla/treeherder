@@ -167,19 +167,16 @@ export function useLogViewer({
 
   // --- Selection ---
 
-  const onLineClick = useCallback(
-    (lineNumber, shiftKey) => {
-      if (shiftKey && anchorLineRef.current != null) {
-        const start = Math.min(anchorLineRef.current, lineNumber);
-        const end = Math.max(anchorLineRef.current, lineNumber);
-        setHighlight([start, end]);
-      } else {
-        anchorLineRef.current = lineNumber;
-        setHighlight([lineNumber]);
-      }
-    },
-    [],
-  );
+  const onLineClick = useCallback((lineNumber, shiftKey) => {
+    if (shiftKey && anchorLineRef.current != null) {
+      const start = Math.min(anchorLineRef.current, lineNumber);
+      const end = Math.max(anchorLineRef.current, lineNumber);
+      setHighlight([start, end]);
+    } else {
+      anchorLineRef.current = lineNumber;
+      setHighlight([lineNumber]);
+    }
+  }, []);
 
   const clearHighlight = useCallback(() => {
     setHighlight(null);

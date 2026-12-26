@@ -69,7 +69,11 @@ export const groupFailureLines = (lines) => {
   }
   const groups = [...tests.values()].map((g) => {
     const real = g.messages.filter((m) => !FILLER_LINE.test(m));
-    return { ...g, messages: real.length ? real : g.messages, bugs: [...g.bugs.values()] };
+    return {
+      ...g,
+      messages: real.length ? real : g.messages,
+      bugs: [...g.bugs.values()],
+    };
   });
   groups.sort((a, b) => Number(b.isNew) - Number(a.isNew));
   return { groups, other };
@@ -129,11 +133,9 @@ const Failure = ({ group, block, under }) => {
           </p>
         ))}
         <span className="sv-card-meta">
-          {group.isNew ? (
-            !repeat && <span className="sv-tag">{JOB.newInPush}</span>
-          ) : (
-            JOB.seenBefore(group.counter)
-          )}
+          {group.isNew
+            ? !repeat && <span className="sv-tag">{JOB.newInPush}</span>
+            : JOB.seenBefore(group.counter)}
         </span>
       </div>
       {group.bugs.length > 0 && (
@@ -160,9 +162,7 @@ const Failure = ({ group, block, under }) => {
 
 const OtherErrors = ({ lines, open }) => (
   <details className="sv-other-errors" open={open}>
-    <summary>
-      {JOB.otherErrors(lines.length)}
-    </summary>
+    <summary>{JOB.otherErrors(lines.length)}</summary>
     <ul>
       {lines.map((line) => (
         <li key={line.line_number} className="sv-failure-message">
@@ -243,9 +243,7 @@ export const JobFailures = ({ repo, revision, jobId, inline, under }) => {
 
   const body = (
     <>
-      {!lines.length && (
-        <p className="sv-sub">{error || JOB.noLines}</p>
-      )}
+      {!lines.length && <p className="sv-sub">{error || JOB.noLines}</p>}
       {groups.length > 0 && (
         <ul className={inline ? 'sv-inline-failures' : 'sv-cards sv-rise'}>
           {groups.map((group) => (

@@ -8,7 +8,8 @@ import { progressOf, statusFromJobs } from './helpers';
 
 export const failedJobsOf = (jobs) =>
   (jobs || []).filter(
-    (j) => j.tier <= 2 && j.state === 'completed' && FAILED_RESULTS.has(j.result),
+    (j) =>
+      j.tier <= 2 && j.state === 'completed' && FAILED_RESULTS.has(j.result),
   );
 
 // Failed jobs split the way the full view's classifications do: still open
@@ -61,7 +62,11 @@ export const verdict = ({ jobs, progress, eta }) => {
 
   const headline = VERDICT.jobsFailed(failed.length);
   if (classified.length === failed.length) {
-    return { tone: 'quiet', headline, sub: `${VERDICT.allClassified} ${sofar}`.trim() };
+    return {
+      tone: 'quiet',
+      headline,
+      sub: `${VERDICT.allClassified} ${sofar}`.trim(),
+    };
   }
   const sub = [
     fresh.length ? VERDICT.newErrors(fresh.length) : '',

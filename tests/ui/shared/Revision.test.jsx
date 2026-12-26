@@ -18,9 +18,7 @@ describe('Revision', () => {
     render(<Revision revision={revision} repo={repo} />);
 
     expect(screen.getByText('abcdef123456')).toBeInTheDocument();
-    expect(
-      screen.getByTitle('Open D456 on Phabricator'),
-    ).toBeInTheDocument();
+    expect(screen.getByTitle('Open D456 on Phabricator')).toBeInTheDocument();
     expect(screen.queryByRole('button', { expanded: false })).toBeNull();
   });
 
