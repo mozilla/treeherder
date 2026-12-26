@@ -4,7 +4,7 @@
 
 ### Validating JavaScript
 
-We use [Biome] for linting JavaScript/JSX code and [Prettier] for formatting.
+We use [Biome] for linting and formatting JavaScript/JSX code.
 
 To run the linter:
 
@@ -18,7 +18,7 @@ Or to automatically fix issues found (where possible):
 pnpm lint --write
 ```
 
-You can also check formatting against Prettier:
+You can also check formatting:
 
 ```shell
 pnpm format:check
@@ -135,5 +135,4 @@ There are a lot of taskid, revisions, and expected fields to update in tests.  F
 - push_data.json - adjust the dates to have multiple days (1st +1, 2nd +2, 3rd +3)
 
 [biome]: https://biomejs.dev
-[prettier]: https://prettier.io
 [playwright]: https://playwright.dev

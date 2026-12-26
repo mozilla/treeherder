@@ -2,15 +2,15 @@
 
 ## UI
 
-We use [Prettier](https://prettier.io) for JS/JSX formatting and [Biome](https://biomejs.dev)
-for linting. To run the linter, use `pnpm lint` (or `pnpm lint --write` to auto-fix). See
-Validating Javascript in the [Installation section](installation.md#validating-javascript).
+We use [Biome](https://biomejs.dev) for both linting and formatting JS/JSX and CSS under
+`ui/` and `tests/ui/`. To run the linter, use `pnpm lint` (or `pnpm lint --write` to auto-fix).
+See [Validating JavaScript](testing.md#validating-javascript) for more details.
 
-Prettier is also used to format JSON/CSS/HTML/Markdown/YAML. To manually check formatting
-run `pnpm format:check`, or to apply formatting fixes run `pnpm format`.
+To check formatting run `pnpm format:check`, or to apply formatting fixes run `pnpm format`.
+`pnpm check` runs both the linter and the formatter checks.
 
 We recommend that you
-[add Prettier to your editor/IDE](https://prettier.io/docs/en/editors.html)
+[add Biome to your editor/IDE](https://biomejs.dev/guides/editors/first-party-extensions/)
 and enable "format on save" for the most seamless development workflow.
 
 Imports in JS/JSX must be ordered like so (with newlines between each group):

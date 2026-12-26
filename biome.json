@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.3.10/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.3.15/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -10,7 +10,12 @@
     "includes": ["ui/**", "tests/ui/**"]
   },
   "formatter": {
-    "enabled": false
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineEnding": "lf",
+    "lineWidth": 80,
+    "includes": ["**", "!ui/simple-view/job-durations.json"]
   },
   "javascript": {
     "formatter": {
@@ -20,6 +25,9 @@
     "globals": []
   },
   "css": {
+    "formatter": {
+      "quoteStyle": "single"
+    },
     "linter": {
       "enabled": true
     }
