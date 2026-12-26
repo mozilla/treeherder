@@ -187,7 +187,6 @@ function PushList({
 
   return (
     // Bug 1619873 - role="list" works better here than an interactive role
-    /* eslint-disable jsx-a11y/no-noninteractive-element-interactions */
     <div
       role="list"
       id="push-list"

@@ -238,7 +238,6 @@ describe('useJobSummary', () => {
         job: makeJob(),
         jobDetails: detailsFor(urlFor(i)),
       });
-      // eslint-disable-next-line no-await-in-loop
       await waitFor(() => expect(result.current.summary).not.toBeNull());
       unmount();
     }

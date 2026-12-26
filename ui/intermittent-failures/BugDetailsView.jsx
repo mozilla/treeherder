@@ -162,7 +162,7 @@ const BugDetailsView = (props) => {
 
                   return (
                     <div
-                      key={index} // eslint-disable-line react/no-array-index-key
+                      key={index}
                       title={trimmedLine}
                       className="failure-line"
                     >

@@ -44,7 +44,6 @@ const getAbSideNames = (env) => {
     }
     return browsers.map((browser) => AB_BROWSER_NAMES[browser] || browser);
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Error parsing RAPTOR_AB_CONFIG:', error);
     return null;
   }
@@ -74,7 +73,6 @@ export const fetchTaskData = async (taskId, rootUrl) => {
     // Task definition may be unavailable (e.g. expired in Taskcluster).
     // Fall back to defaults so the rest of the details panel can still render,
     // and flag the task as expired so the UI can communicate the degraded state.
-    // eslint-disable-next-line no-console
     console.error('Error fetching Taskcluster task definition:', error);
     return {
       testGroups,
@@ -99,7 +97,6 @@ export const fetchTaskData = async (taskId, rootUrl) => {
           [testGroups] = testGroupsData;
         }
       } catch (error) {
-        // eslint-disable-next-line no-console
         console.error('Error parsing MOZHARNESS_TEST_PATHS:', error);
       }
     }
@@ -435,7 +432,6 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
       applyClassifications(key, await fetchClassifications(jobId));
     } catch (error) {
       if (error.name !== 'AbortError') {
-        // eslint-disable-next-line no-console
         console.error('Error updating classifications:', error);
       }
     }
@@ -499,7 +495,6 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
           })
           .catch((error) => {
             if (error.name !== 'AbortError') {
-              // eslint-disable-next-line no-console
               console.error('Error updating classifications:', error);
             }
           });
@@ -516,7 +511,6 @@ function useJobDetails(selectedJob, currentRepo, pushList, frameworks) {
         signal,
       }).catch((error) => {
         if (error.name === 'AbortError') return null;
-        // eslint-disable-next-line no-console
         console.error('Error loading job details:', error);
         return { panel: EMPTY_PANEL, complete: false, failed: true };
       });

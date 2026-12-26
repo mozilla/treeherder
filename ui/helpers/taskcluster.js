@@ -79,7 +79,6 @@ const taskcluster = (() => {
         userCredentials?.[_rootUrl] &&
         dayjs(userCredentials[_rootUrl].expires).isAfter(dayjs())
       ) {
-        // eslint-disable-next-line no-promise-executor-return
         return resolve(userCredentials[_rootUrl]);
       }
 

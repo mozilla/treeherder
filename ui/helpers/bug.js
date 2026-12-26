@@ -9,7 +9,6 @@ export const omittedLeads = [
  */
 const findFilename = (summary) => {
   // Take left side of any reftest comparisons, as the right side is the reference file
-  // eslint-disable-next-line prefer-destructuring
   summary = summary.split('==')[0];
   // Take the leaf node of unix paths
   summary = summary.split('/').pop();
@@ -18,7 +17,6 @@ const findFilename = (summary) => {
   // Remove leading/trailing whitespace
   summary = summary.trim();
   // If there's a space in what's remaining, take the first word
-  // eslint-disable-next-line prefer-destructuring
   summary = summary.split(' ')[0];
   return summary;
 };

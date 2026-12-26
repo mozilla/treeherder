@@ -23,7 +23,6 @@ export function AuthorInitials(props) {
   let initials = '';
 
   if (firstLetters.length === 1) {
-    // eslint-disable-next-line prefer-destructuring
     initials = firstLetters[0];
   } else if (firstLetters.length > 1) {
     initials = firstLetters[0] + firstLetters[firstLetters.length - 1];

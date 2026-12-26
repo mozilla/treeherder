@@ -490,7 +490,7 @@ const SummaryTab = ({
                       <ul className="list-unstyled w-100 mb-0">
                         {(bugSuggestions || []).map((suggestion, index) => (
                           <SuggestionsListItem
-                            key={`classic-${selectedJob.id}-${index}`} // eslint-disable-line react/no-array-index-key
+                            key={`classic-${selectedJob.id}-${index}`}
                             index={index}
                             suggestion={suggestion}
                             showNewButton={

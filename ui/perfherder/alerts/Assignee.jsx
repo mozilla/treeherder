@@ -87,7 +87,6 @@ export default class Assignee extends React.Component {
     }
 
     const nicknameRegex = /\/(\w+)@/g;
-    // eslint-disable-next-line prefer-destructuring
     nickname = nicknameRegex.exec(assigneeUsername)[1];
 
     return { nickname, placeholder };

@@ -48,7 +48,6 @@ const suppressedPatterns = [
   'An update to Connect(',
 ];
 
-/* eslint-disable no-console */
 const originalConsoleError = console.error;
 console.error = (...args) => {
   const message = args
@@ -64,7 +63,6 @@ console.error = (...args) => {
 // React Bootstrap's DropdownMenu uses Popper.js which triggers async state updates outside React's control
 // This mock provides enough functionality for tooltips and overlays to render while avoiding async warnings
 jest.mock('@restart/ui/usePopper', () => {
-  // eslint-disable-next-line global-require
   const React = require('react');
   return function usePopper(_referenceElement, _popperElement, options) {
     const [state] = React.useState({

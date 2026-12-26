@@ -493,7 +493,6 @@ function GraphsView({ projects, frameworks, user }) {
     if (updates.zoom !== undefined) setZoom(updates.zoom);
     if (updates.selectedDataPoint !== undefined)
       setSelectedDataPoint(updates.selectedDataPoint);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // componentDidUpdate - detect location.search changes

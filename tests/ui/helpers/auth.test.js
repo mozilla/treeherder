@@ -38,7 +38,6 @@ import {
   handleCallback,
 } from '../../../ui/helpers/auth';
 
-// eslint-disable-next-line import/no-extraneous-dependencies
 const { __mockMethods: mockAuth0Methods } = require('@auth0/auth0-spa-js');
 
 describe('userSessionFromAuthResult', () => {

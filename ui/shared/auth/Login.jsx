@@ -27,7 +27,7 @@ const Login = ({ setUser, user = { isLoggedIn: false }, notify }) => {
         fullName: userSession.fullName,
       });
 
-      console.log('[Auth] Logged in as:', newUser.email); // eslint-disable-line no-console
+      console.log('[Auth] Logged in as:', newUser.email);
 
       // start session renewal process
       if (userSession?.renewAfter) {
@@ -114,7 +114,7 @@ const Login = ({ setUser, user = { isLoggedIn: false }, notify }) => {
   }, []);
 
   const logout = useCallback(() => {
-    const notifyFn = notify || ((msg) => console.error(msg)); // eslint-disable-line no-console
+    const notifyFn = notify || ((msg) => console.error(msg));
 
     // only clear taskcluster credentials when a user logs out to make it easier
     // to clear an old token and retrieve a new one

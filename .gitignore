@@ -19,7 +19,6 @@ venv/
 treeherder_backup_*
 
 # Caches
-.eslintcache
 .jest-cache
 
 # PyCharm
