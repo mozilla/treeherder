@@ -209,7 +209,6 @@ describe('Filtering', () => {
     // Skipped: This test requires server-side filtering via API refetch,
     // which doesn't work with MemoryRouter since window.location isn't synced.
     // The pushes store reads from window.location.search to build the API request.
-    // eslint-disable-next-line jest/no-disabled-tests
     test.skip('should have 1 push', async () => {
       const { getAllByText, getAllByTestId, getByText, getByTitle } = render(
         testApp(),
@@ -351,7 +350,6 @@ describe('Filtering', () => {
     // TODO: This test passes individually but fails when run with other tests.
     // The issue is test isolation - async operations from previous tests may still be pending.
     // The underlying functionality works correctly.
-    // eslint-disable-next-line jest/no-disabled-tests
     test.skip('string "yaml" should have 10 jobs', async () => {
       const { getAllByText, findAllByText, queryAllByText } = render(testApp());
       await findAllByText('B');
@@ -383,7 +381,6 @@ describe('Filtering', () => {
     // TODO: This test passes individually but fails when run with other tests.
     // The issue is test isolation - async operations from previous tests may still be pending.
     // The underlying functionality works correctly.
-    // eslint-disable-next-line jest/no-disabled-tests
     test.skip('KeyboardShortcut ctrl+shift+f: clear the quick filter input', async () => {
       const {
         findAllByText,
@@ -446,7 +443,6 @@ describe('Filtering', () => {
     // TODO: This test passes individually but fails when run with other tests.
     // The issue is test isolation - async operations from previous tests may still be pending.
     // The underlying functionality works correctly.
-    // eslint-disable-next-line jest/no-disabled-tests
     test.skip('uncheck failures should leave 20 jobs', async () => {
       const { getAllByText, findAllByText, queryAllByText } = render(testApp());
       const symbolToRemove = 'B';

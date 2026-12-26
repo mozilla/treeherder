@@ -176,7 +176,7 @@ const ClassicLogViewer = ({
     if (searchTerm) {
       setSearchTerm(searchTerm);
     }
-  }, [caseInsensitive]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [caseInsensitive]);
 
   useEffect(() => {
     if (onHighlightChange) {

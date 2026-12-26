@@ -3,7 +3,6 @@ import PropTypes from 'prop-types';
 
 import SortButton from './SortButton';
 
-// eslint-disable-next-line react/prefer-stateless-function
 export default class TableColumnHeader extends React.Component {
   render() {
     const { column, onChangeSort } = this.props;

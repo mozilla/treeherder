@@ -156,7 +156,6 @@ describe('Push', () => {
     replaceLocation({});
   });
 
-  // eslint-disable-next-line jest/no-disabled-tests
   test.skip('jobs should have test_path field to filter', async () => {
     const { getByText } = render(testPush(new FilterModel()));
 

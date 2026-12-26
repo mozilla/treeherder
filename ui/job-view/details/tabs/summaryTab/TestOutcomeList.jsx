@@ -33,7 +33,7 @@ const TestOutcomeList = ({ id, title, groups }) => (
           <ul className="list-unstyled mb-0">
             {group.tests.map((test, index) => (
               <li
-                key={`${test.name}-${index}`} // eslint-disable-line react/no-array-index-key
+                key={`${test.name}-${index}`}
                 className="failure-summary-line-empty text-break"
               >
                 {test.name}

@@ -432,7 +432,6 @@ function AlertsView({
   // componentDidMount
   useEffect(() => {
     fetchAlertSummaries();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // componentDidUpdate - detect location.search changes

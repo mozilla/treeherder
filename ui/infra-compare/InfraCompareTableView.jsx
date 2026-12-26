@@ -111,7 +111,6 @@ export default function InfraCompareTableView({
     } else {
       getInfraData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // componentDidUpdate - detect location.search changes
@@ -138,7 +137,6 @@ export default function InfraCompareTableView({
       return;
     }
     getInfraData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeRange]);
 
   const {

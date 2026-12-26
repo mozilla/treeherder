@@ -49,7 +49,6 @@ class PerfData extends React.PureComponent {
                 },
                 idx,
               ) => (
-                // eslint-disable-next-line react/no-array-index-key
                 <tr key={idx}>
                   {/* Ensure the value and measurement are visually next to each
                   other in the chart, by aligning the value to the right. */}

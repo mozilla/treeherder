@@ -229,7 +229,6 @@ const useIntermittentFailuresData = (
       getTableData(createApiUrl(defaultState.endpoint, params));
     }
     // Only run on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

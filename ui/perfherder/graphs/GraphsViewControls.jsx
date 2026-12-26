@@ -152,7 +152,6 @@ export default class GraphsViewControls extends React.Component {
             <Row className="justify-content-start pt-2 max-width-default mx-auto">
               {highlightedRevisions.length > 0 &&
                 highlightedRevisions.map((revision, index) => (
-                  // eslint-disable-next-line react/no-array-index-key
                   <Col sm="auto" className="ps-0 pe-3" key={index}>
                     <Form.Control
                       type="text"

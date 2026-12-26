@@ -1,10 +1,7 @@
 const path = require('path');
 
-// eslint-disable-next-line import/no-extraneous-dependencies
 const rspack = require('@rspack/core');
-// eslint-disable-next-line import/no-extraneous-dependencies
 const { merge } = require('webpack-merge');
-// eslint-disable-next-line import/no-extraneous-dependencies
 const ReactRefreshPlugin = require('@rspack/plugin-react-refresh');
 
 // Note: MomentLocalesPlugin doesn't have a direct Rspack equivalent
