@@ -58,10 +58,12 @@ class TreeherderClient:
                 params["offset"] = offset
                 new_data = self._get_json(endpoint, project=project, **params)["results"]
                 data += new_data
-                if len(new_data) < self.MAX_COUNT:
+                if len(new_data) < count:
                     return data
                 offset += count
                 if total is not None:
+                    if offset >= total:
+                        return data
                     count = min(total - offset, self.MAX_COUNT)
         else:
             return self._get_json(endpoint, project=project, **params)["results"]
